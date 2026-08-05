@@ -7,6 +7,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 
 ## 📦 Milestone 0 – Project Scaffold & DevOps Foundations
 **Goal:** A runnable “hello‑world” service with Docker, environment handling, async database support, and migration scaffolding.
+**Status:** ✅ IMPLEMENTED AND VERIFIED
 
 | What to add | Why it makes the milestone runnable/testable |
 |------------|----------------------------------------------|
@@ -18,7 +19,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 | **Minimal FastAPI app**<br>`app/main.py` with a single `GET /health` returning `{"status": "ok"}`. Include basic logging config (using loguru). | Provides an immediate smoke test (`curl http://localhost:8000/health`). |
 | **Basic test suite**<br>`tests/test_health.py` using `httpx.AsyncClient` with the app’s `TestClient` (or actual running container) to assert 200. Run via `pytest`. | Guarantees the test runner works and gives a green light after each step. |
 
-**Success criteria:** `docker compose up --build` → API responds to `/health`. `pytest` passes.
+**Success criteria:** `docker compose up --build` → API responds to `/health`. `pytest` passes. ✓ VERIFIED
 
 ---
 
