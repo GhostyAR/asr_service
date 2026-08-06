@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}Register - ASR Service{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h3 class="text-center">Register</h3>
+            </div>
+            <div class="card-body">
+                <form id="registerForm">
+                    <div class="mb-3">
+                        <label for="email" class="form-label">Email address</label>
+                        <input type="email" class="form-control" id="email" name="email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label for="password" class="form-label">Password</label>
+                        <input type="password" class="form-control" id="password" name="password" minlength="8" required>
+                    </div>
+                    <button type="submit" class="btn btn-success w-100">Register</button>
+                </form>
+                <div class="text-center mt-3">
+                    <p>Already have an account? <a href="#" id="showLoginLink">Login here</a></p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% block scripts %}
+<script>
+document.getElementById('registerForm').addEventListener('submit', function(e) {
+    e.preventDefault();
+
+    const formData = new FormData(this);
+    const data = Object.fromEntries(formData);
+
+    fetch('/api/v1/auth/register', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(data)
+    })
+    .then(response => {
+        if (!response.ok) {
+            return response.json().then(err => { throw new Error(err.detail || 'Registration failed'); });
+        }
+        return response.json();
+    })
+    .then(data => {
+        alert('Registration successful! Please login.');
+        // Switch to login form or redirect
+        window.location.href = '/login';
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+    });
+});
+
+document.getElementById('showLoginLink').addEventListener('click', function(e) {
+    e.preventDefault();
+    // In a real app, you'd change the view to show login form
+    // For simplicity, we'll just show an alert
+    alert('Redirect to login page');
+});
+</script>
+{% endblock %}
