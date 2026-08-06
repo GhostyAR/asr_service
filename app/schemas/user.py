@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, UUID4
 
 
 class UserBase(BaseModel):
@@ -13,12 +13,12 @@ class UserCreate(UserBase):
 
 
 class UserRead(UserBase):
-    id: str
+    id: UUID4
     is_active: bool
     created_at: datetime
 
     class Config:
-        orm_mode = True
+        from_attributes = True
 
 
 class Token(BaseModel):
@@ -26,4 +26,4 @@ class Token(BaseModel):
     token_type: str
 
     class Config:
-        orm_mode = True
+        from_attributes = True
