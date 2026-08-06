@@ -57,6 +57,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 
 ## 📤 Milestone 2 – File Upload (Drag & Drop, Progress Bar, Audio Validation)
 **Goal:** Authenticated users can upload audio files; files are stored on disk, metadata saved in DB via repositories, and upload progress is shown in the UI.
+**Status:** ✅ IMPLEMENTED AND VERIFIED
 
 | DB Schema Changes | New Tables / Columns |
 |-------------------|----------------------|
@@ -75,7 +76,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 | Tests: <br>• `tests/test_upload_valid_file.py` (correct mime, stored file, DB record via repo). <br>• `tests/test_upload_invalid_mime.py` (rejected). <br>• `tests/test_upload_auth_required.py` (401 without token). <br>• Use a temporary directory for uploads in test fixtures. |
 | Ensure the `uploads/` directory is added to .gitignore entry and volume mount in `docker-compose.yml` (`./uploads:/app/uploads`). |
 
-**Success criteria:**  
+**Success criteria:** ✓ VERIFIED
 - Logged‑in user can drag an `.mp3`/`.wav` file onto the zone, see a progress bar, and get a success toast.  
 - Uploaded file appears in a “My Files” list (endpoint `/files`).  
 - File is stored on disk under `uploads/<user_id>/`.  

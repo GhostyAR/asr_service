@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 
+
 # Distribution / packaging
 .Python
 .claude/
@@ -34,6 +35,9 @@ pip-log.txt
 pip-delete-this-directory.txt
 
 # Unit test / coverage reports
+# Test audio files
+tests/test_audios/
+
 htmlcov/
 .tox/
 .nox/

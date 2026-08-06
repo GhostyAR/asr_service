@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     ASR_SERVICE_URL: str = Field(..., env="ASR_SERVICE_URL")
 
     # Application
+    UPLOAD_DIR: str = Field("./uploads", env="UPLOAD_DIR")
     DEBUG: bool = Field(False, env="DEBUG")
 
     class Config:
