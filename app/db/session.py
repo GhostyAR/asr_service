@@ -23,7 +23,7 @@ AsyncSessionLocal = sessionmaker(
 )
 
 
-async def get_db() -> AsyncSession:
+async def get_async_db() -> AsyncSession:
     """Dependency that provides an async DB session."""
     async with AsyncSessionLocal() as session:
         yield session
