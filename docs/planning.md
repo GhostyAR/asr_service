@@ -25,6 +25,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 
 ## 🔐 Milestone 1 – User Authentication (JWT) + Repository Layer
 **Goal:** Users can register, log in, and access protected routes. Auth‑related code is isolated, uses async DB session, and introduces the Repository Pattern.
+**Status:** ✅ IMPLEMENTED AND VERIFIED
 
 | DB Schema Changes | New Tables / Columns |
 |-------------------|----------------------|
@@ -45,7 +46,7 @@ Each milestone is designed to be **self‑contained**: after completing it you c
 | Tests: <br>• `tests/test_auth_register.py` (duplicate email validation, password hashing). <br>• `tests/test_auth_login.py` (correct/incorrect credentials, token format). <br>• `tests/test_protected_route.py` (access with/without token). <br>• `tests/test_user_repo.py` (unit tests for UserRepository using an in‑memory SQLite async engine). |
 | Update Dockerfile to `COPY ./app ./app` (already done). No new services needed. |
 
-**Success criteria:**  
+**Success criteria:**  ✓ VERIFIED
 - Register a new user via `/auth/register` (HTML form or curl) → receive JWT.  
 - Login via `/auth/login` → get token.  
 - Access `/auth/me` with token → returns user data; without token → 401.  
