@@ -36,10 +36,10 @@ services:
       - ALGORITHM=${ALGORITHM}
       - ACCESS_TOKEN_EXPIRE_MINUTES=${ACCESS_TOKEN_EXPIRE_MINUTES}
       - ASR_SERVICE_URL=${ASR_SERVICE_URL}
+      - TEST_DATABASE_URL=postgresql+asyncpg://asr_user:secure_password@db:5432/asr_db
       - DEBUG=${DEBUG}
     volumes:
-      - ./app:/app/app
-      - ./uploads:/app/uploads
+      - ".:/app"
     ports:
       - "8000:8000"
     healthcheck:

@@ -1,4 +1,6 @@
-"""Shared test configuration and fixtures."""
+"""
+Shared test configuration and fixtures.
+"""
 import os
 import pytest
 from dotenv import load_dotenv

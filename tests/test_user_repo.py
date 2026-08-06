@@ -3,10 +3,12 @@ Unit tests for UserRepository using PostgreSQL test database.
 """
 import os
 import pytest
+import pytest_asyncio
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
 from sqlalchemy.orm import sessionmaker
 
 from app.db.models.user import User
+from app.db.models.audio_file import AudioFile
 from app.db.repositories.user_repo import UserRepository
 from app.schemas.user import UserCreate
 
@@ -17,9 +19,9 @@ TEST_DATABASE_URL = os.getenv(
     "postgresql+asyncpg://test_user:test_pass@localhost:5432/test_db"
 )
 
-@pytest.fixture(scope="session")
+@pytest_asyncio.fixture
 async def async_engine():
-    """Create an async engine for testing (session-scoped)."""
+    """Create an async engine for testing (function-scoped)."""
     engine = create_async_engine(
         TEST_DATABASE_URL,
         echo=False,
@@ -31,33 +33,22 @@ async def async_engine():
         from app.db.base import Base
         await conn.run_sync(Base.metadata.create_all)
     yield engine
-    # Drop all tables at the end of test session
+    # Drop all tables after each test
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
-@pytest.fixture
+@pytest_asyncio.fixture
 async def async_session(async_engine):
     """Create an async session for testing (function-scoped)."""
-    # Begin a transaction
-    async with async_engine.begin() as conn:
-        # Start a transaction
+    async with async_engine.connect() as conn:
         trans = await conn.begin()
-
-        # Configure session to use this transaction
         async_session_maker = sessionmaker(
-            bind=async_engine,
-            class_=AsyncSession,
-            expire_on_commit=False,
+            bind=conn, class_=AsyncSession, expire_on_commit=False
         )
-
         async with async_session_maker() as session:
-            # Bind the session to the connection and transaction
-            # This allows us to rollback after each test
             yield session
-
-        # Rollback the transaction to clean up
-        await trans.rollback()
+        await trans.commit()
 
 @pytest.mark.asyncio
 async def test_create_user(async_session):
@@ -122,7 +113,7 @@ async def test_get_user_not_found(async_session):
     """Test getting a non-existent user by ID returns None."""
     repo = UserRepository(async_session)
 
-    user = await repo.get("non-existent-id")
+    user = await repo.get("00000000-0000-0000-0000-000000000000")
 
     assert user is None
 
