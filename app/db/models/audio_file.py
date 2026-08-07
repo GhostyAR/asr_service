@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime
+from typing import List
 
 from sqlalchemy import Boolean, Column, DateTime, Integer, String, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
@@ -31,6 +32,9 @@ class AudioFile(Base):
 
     # Relationship
     user: Mapped["User"] = relationship("User", back_populates="audio_files")
+    transcription_requests: Mapped[List["TranscriptionRequest"]] = relationship(
+        "TranscriptionRequest", back_populates="audio_file", lazy="selectin"
+    )
 
     def __repr__(self) -> str:
         return f"<AudioFile id={self.id} user_id={self.user_id} filename={self.filename}>"

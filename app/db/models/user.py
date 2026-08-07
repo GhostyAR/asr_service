@@ -26,6 +26,9 @@ class User(Base):
     audio_files: Mapped[List["AudioFile"]] = relationship(
         "AudioFile", back_populates="user", cascade="all, delete-orphan"
     )
+    transcription_requests: Mapped[List["TranscriptionRequest"]] = relationship(
+        "TranscriptionRequest", back_populates="user", lazy="selectin"
+    )
 
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email}>"
