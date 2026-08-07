@@ -17,6 +17,7 @@ class Settings(BaseSettings):
 
     # ASR Service
     ASR_SERVICE_URL: str = Field(..., env="ASR_SERVICE_URL")
+    ASR_TIMEOUT_SECONDS: float = Field(30.0, env="ASR_TIMEOUT_SECONDS")
 
     # Application
     UPLOAD_DIR: str = Field("./uploads", env="UPLOAD_DIR")
