@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional, List
 
 from sqlalchemy import select
@@ -22,8 +23,13 @@ class AudioFileRepository:
         return result.scalars().all()
 
     async def get_by_id(self, id: str, user_id: str) -> Optional[AudioFile]:
+        try:
+            id_uuid = uuid.UUID(id)
+            user_id_uuid = uuid.UUID(user_id)
+        except ValueError:
+            return None
         result = await self.db.execute(
-            select(AudioFile).where(AudioFile.id == id, AudioFile.user_id == user_id)
+            select(AudioFile).where(AudioFile.id == id_uuid, AudioFile.user_id == user_id_uuid)
         )
         return result.scalar_one_or_none()
 
