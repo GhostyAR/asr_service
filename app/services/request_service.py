@@ -34,7 +34,7 @@ async def submit_transcription_request(
     """
     # Verify the audio file belongs to the user
     audio_file_repo = AudioFileRepository(session)
-    audio_file = await audio_file_repo.get_by_id_and_user(audio_file_id, user_id)
+    audio_file = await audio_file_repo.get_by_id(audio_file_id, user_id)
     if not audio_file:
         from fastapi import HTTPException
         raise HTTPException(
@@ -90,7 +90,7 @@ async def _process_transcription_request(
         try:
             # Get file path from storage
             audio_file_repo = AudioFileRepository(session)
-            audio_file = await audio_file_repo.get_by_id_and_user(audio_file_id, user_id)
+            audio_file = await audio_file_repo.get_by_id(audio_file_id, user_id)
             if not audio_file:
                 logger.error(f"Audio file {audio_file_id} not found for user {user_id}")
                 await request_repo.update_error(request_id, "Audio file not found", user_id)
