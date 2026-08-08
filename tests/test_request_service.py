@@ -34,7 +34,7 @@ async def test_submit_transcription_request():
 
         # Setup the mock instances returned by the class constructors
         mock_audio_file_repo = AsyncMock()
-        mock_audio_file_repo.get_by_id_and_user.return_value = fake_audio_file
+        mock_audio_file_repo.get_by_id.return_value = fake_audio_file
         mock_audio_file_repo_class.return_value = mock_audio_file_repo
 
         mock_request_repo = AsyncMock()
@@ -60,7 +60,7 @@ async def test_submit_transcription_request():
         mock_request_repo_class.assert_called_once_with(session)
 
         # Assert that the audio file repository was called with the correct parameters
-        mock_audio_file_repo.get_by_id_and_user.assert_called_once_with(
+        mock_audio_file_repo.get_by_id.assert_called_once_with(
             str(fixed_audio_file_id),
             str(fixed_user_id)
         )
