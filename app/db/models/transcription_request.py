@@ -49,12 +49,5 @@ class TranscriptionRequest(Base):
     user: Mapped[User] = relationship(User, back_populates="transcription_requests")
     audio_file: Mapped[AudioFile] = relationship(AudioFile, back_populates="transcription_requests")
 
-    def __init__(self, **kwargs: any) -> None:
-        super().__init__(**kwargs)
-        if self.created_at is None:
-            self.created_at = datetime.now(timezone.utc)
-        if self.updated_at is None:
-            self.updated_at = datetime.now(timezone.utc)
-
     def __repr__(self) -> str:
         return f"<TranscriptionRequest id={self.id} user_id={self.user_id} status={self.status}>"
