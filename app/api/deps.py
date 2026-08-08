@@ -21,6 +21,8 @@ async def get_current_user(
         detail="Could not validate credentials",
         headers={"WWW-Authenticate": "Bearer"},
     )
+    # Debug: print token
+    print(f"Token received: {token}")
     try:
         payload = decode_token(token)
         if payload is None:
