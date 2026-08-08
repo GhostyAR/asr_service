@@ -52,6 +52,7 @@ async def async_session(async_engine):
             bind=conn, class_=AsyncSession, expire_on_commit=False
         )
         async with async_session_maker() as session:
+            print(f"Type of session: {type(session)}")
             yield session
         await trans.commit()
 
@@ -167,13 +168,13 @@ async def test_get_by_id(async_session):
     )
 
     # Retrieve the file by ID and user ID
-    file = await repo.get_by_id(str(created_file.id), user_id)
+    file = await repo.get_by_id(str(created_file.id), str(user_id))
     assert file is not None
     assert file.id == created_file.id
     assert file.filename == "test.mp3"
 
     # Retrieve with wrong user ID should return None
-    file = await repo.get_by_id(str(created_file.id), uuid.uuid4())
+    file = await repo.get_by_id(str(created_file.id), str(uuid.uuid4()))
     assert file is None
 
 @pytest.mark.asyncio
@@ -190,7 +191,7 @@ async def test_get_by_id_not_found(async_session):
 
     # Use a valid UUID string that doesn't exist in the database
     non_existent_id = "00000000-0000-0000-0000-000000000000"
-    file = await repo.get_by_id(non_existent_id, user_id)
+    file = await repo.get_by_id(non_existent_id, str(user_id))
     assert file is None
 
 @pytest.mark.asyncio
@@ -218,15 +219,15 @@ async def test_delete(async_session):
     )
 
     # Delete the file
-    result = await repo.delete(str(created_file.id), user_id)
+    result = await repo.delete(str(created_file.id), str(user_id))
     assert result is True
 
     # Verify it's deleted
-    file = await repo.get_by_id(str(created_file.id), user_id)
+    file = await repo.get_by_id(str(created_file.id), str(user_id))
     assert file is None
 
     # Deleting again should return False
-    result = await repo.delete(str(created_file.id), user_id)
+    result = await repo.delete(str(created_file.id), str(user_id))
     assert result is False
 
 @pytest.mark.asyncio
