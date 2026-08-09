@@ -138,8 +138,9 @@ async def test_get_by_user(async_session):
     )
 
     # Retrieve files for the user
-    files = await repo.get_by_user(user_id)
+    files, total = await repo.get_by_user(user_id, page=1, size=10)
     assert len(files) == 2
+    assert total == 2
     filenames = {f.filename for f in files}
     assert filenames == {"test1.mp3", "test2.mp3"}
 

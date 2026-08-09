@@ -107,10 +107,6 @@ async def test_transcription_request_repo_create():
         user_id=user_id_val,
         audio_file_id=audio_file_id_val,
         stored_filename="test.mp3",
-        file_path="user_id/test.mp3",
-        mime_type="audio/mpeg",
-        file_size=1024,
-        sha256_checksum="abc123"
     )
 
     # Check that the add method was called with a TranscriptionRequest instance
@@ -121,10 +117,6 @@ async def test_transcription_request_repo_create():
     assert added_object.user_id == user_id_val
     assert added_object.audio_file_id == audio_file_id_val
     assert added_object.stored_filename == "test.mp3"
-    assert added_object.file_path == "user_id/test.mp3"
-    assert added_object.mime_type == "audio/mpeg"
-    assert added_object.file_size == 1024
-    assert added_object.sha256_checksum == "abc123"
 
     # Check that commit and refresh were called
     mock_session.commit.assert_awaited_once()

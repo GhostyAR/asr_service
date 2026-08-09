@@ -76,10 +76,6 @@ async def test_get_transcription_request_wrong_user(client: AsyncClient, db: Asy
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
         stored_filename=test_audio_file.stored_filename,
-        file_path=test_audio_file.file_path,
-        mime_type=test_audio_file.mime_type,
-        file_size=test_audio_file.file_size,
-        sha256_checksum=test_audio_file.sha256_checksum,
     )
 
     # Try to get the request as user2

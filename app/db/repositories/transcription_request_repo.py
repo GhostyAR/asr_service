@@ -1,5 +1,5 @@
-from typing import Optional, List
-from sqlalchemy import select, func
+from typing import Optional, List, Tuple
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.transcription_request import TranscriptionRequest
@@ -16,11 +16,42 @@ class TranscriptionRequestRepository:
         )
         return result.scalar_one_or_none()
 
-    async def get_by_user(self, user_id: str) -> List[TranscriptionRequest]:
+    async def get_by_user_simple(self, user_id: str) -> List[TranscriptionRequest]:
         result = await self.db.execute(
             select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id)
         )
         return result.scalars().all()
+
+    async def get_by_user(
+        self,
+        user_id: str,
+        search: Optional[str] = None,
+        status: Optional[str] = None,
+        audio_file_id: Optional[str] = None,
+        page: int = 1,
+        size: int = 10,
+    ) -> Tuple[List[TranscriptionRequest], int]:
+        query = select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id)
+        if audio_file_id:
+            query = query.where(TranscriptionRequest.audio_file_id == audio_file_id)
+        if search:
+            query = query.where(
+                or_(
+                    TranscriptionRequest.stored_filename.ilike(f"%{search}%"),
+                    TranscriptionRequest.result_text.ilike(f"%{search}%"),
+                )
+            )
+        if status:
+            query = query.where(TranscriptionRequest.status == status)
+        total = await self.db.execute(
+            select(func.count()).select_from(query.subquery())
+        )
+        result = await self.db.execute(
+            query.order_by(TranscriptionRequest.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        return result.scalars().all(), total.scalar_one()
 
     async def get_by_id_and_user(self, id: str, user_id: str) -> Optional[TranscriptionRequest]:
         result = await self.db.execute(
@@ -43,19 +74,11 @@ class TranscriptionRequestRepository:
         user_id: str,
         audio_file_id: str,
         stored_filename: str,
-        file_path: str,
-        mime_type: str,
-        file_size: int,
-        sha256_checksum: str,
     ) -> TranscriptionRequest:
         db_obj = TranscriptionRequest(
             user_id=user_id,
             audio_file_id=audio_file_id,
             stored_filename=stored_filename,
-            file_path=file_path,
-            mime_type=mime_type,
-            file_size=file_size,
-            sha256_checksum=sha256_checksum,
         )
         self.db.add(db_obj)
         await self.db.commit()

@@ -70,15 +70,11 @@ async def test_submit_transcription_request():
         # Check the keyword arguments passed to create
         args, kwargs = mock_request_repo.create.call_args
         # We expect the following keyword arguments (excluding self):
-        # obj_in, user_id, audio_file_id, stored_filename, file_path, mime_type, file_size, sha256_checksum
+        # obj_in, user_id, audio_file_id, stored_filename
         assert "obj_in" in kwargs
         assert kwargs["user_id"] == str(fixed_user_id)
         assert kwargs["audio_file_id"] == str(fixed_audio_file_id)
         assert kwargs["stored_filename"] == "stored_filename.mp3"
-        assert kwargs["file_path"] == f"{fixed_user_id}/stored_filename.mp3"
-        assert kwargs["mime_type"] == "audio/mpeg"
-        assert kwargs["file_size"] == 1024
-        assert kwargs["sha256_checksum"] == "abc123"
 
         # Assert that background task was added
         background_tasks.add_task.assert_called_once()

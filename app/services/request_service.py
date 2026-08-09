@@ -49,10 +49,6 @@ async def submit_transcription_request(
         user_id=user_id,
         audio_file_id=audio_file_id,
         stored_filename=audio_file.stored_filename,
-        file_path=audio_file.file_path,
-        mime_type=audio_file.mime_type,
-        file_size=audio_file.file_size,
-        sha256_checksum=audio_file.sha256_checksum,
     )
 
     # Schedule background task for processing

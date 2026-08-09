@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Request, Depends
 from fastapi.templating import Jinja2Templates
+from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
 from app.db.session import engine
 from app.db.base import Base
@@ -42,4 +43,5 @@ async def dashboard(
     )
 
 
+app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(api_router, prefix="/api/v1")

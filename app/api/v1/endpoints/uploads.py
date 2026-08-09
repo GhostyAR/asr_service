@@ -1,15 +1,28 @@
-from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Query
+from fastapi.responses import FileResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List
+from typing import List, Optional
+from pydantic import BaseModel
 
 from app.api.deps import get_async_db, get_current_user
 from app.schemas.user import UserRead
 from app.core.config import settings
 from app.db.repositories.audio_file_repo import AudioFileRepository
+import os
+
 from app.schemas.audio_file import AudioFileCreate, AudioFileRead
-from app.services.storage import save_upload_file, validate_upload
+from app.services.storage import save_upload_file, validate_upload, get_file_path
 
 router = APIRouter()
+
+
+class PaginatedAudioFiles(BaseModel):
+    """Paginated response for audio file listings."""
+    items: List[AudioFileRead]
+    total: int
+    page: int
+    size: int
+    pages: int
 
 
 @router.post("/upload", response_model=AudioFileRead, status_code=status.HTTP_201_CREATED)
@@ -65,14 +78,51 @@ async def upload_file(
     return audio_file
 
 
-@router.get("/files", response_model=List[AudioFileRead])
+@router.get("/files", response_model=PaginatedAudioFiles)
 async def list_user_files(
+    search: Optional[str] = Query(None, description="Search by filename"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Items per page"),
     db: AsyncSession = Depends(get_async_db),
     current_user: UserRead = Depends(get_current_user),
 ):
     """
-    List all uploaded files for the current user.
+    List all uploaded files for the current user with optional search and pagination.
     """
     repo = AudioFileRepository(db)
-    files = await repo.get_by_user(str(current_user.id))
-    return files
+    files, total = await repo.get_by_user(
+        str(current_user.id), search=search, page=page, size=size
+    )
+    pages = (total + size - 1) // size if total > 0 else 0
+    return {
+        "items": files,
+        "total": total,
+        "page": page,
+        "size": size,
+        "pages": pages,
+    }
+
+
+@router.get("/files/{file_id}/download", response_class=FileResponse)
+async def download_file(
+    file_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserRead = Depends(get_current_user),
+):
+    """
+    Download an audio file by ID.
+    """
+    repo = AudioFileRepository(db)
+    file = await repo.get_by_id(file_id, str(current_user.id))
+    if not file:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="File not found"
+        )
+    file_path = get_file_path(file.file_path, settings.UPLOAD_DIR)
+    if not os.path.exists(file_path):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="File not found on disk"
+        )
+    return FileResponse(file_path, media_type=file.mime_type, filename=file.filename)

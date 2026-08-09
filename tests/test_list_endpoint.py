@@ -135,10 +135,10 @@ async def test_list_user_files(client):
         headers=headers1
     )
     assert list_resp1.status_code == 200
-    files1 = list_resp1.json()
-    assert len(files1) == 1
-    assert files1[0]["id"] == file1_data["id"]
-    assert files1[0]["filename"] == "user1.mp3"
+    files1_data = list_resp1.json()
+    assert len(files1_data["items"]) == 1
+    assert files1_data["items"][0]["id"] == file1_data["id"]
+    assert files1_data["items"][0]["filename"] == "user1.mp3"
 
     # User 2 lists their files
     list_resp2 = await client.get(
@@ -146,11 +146,11 @@ async def test_list_user_files(client):
         headers=headers2
     )
     assert list_resp2.status_code == 200
-    files2 = list_resp2.json()
-    assert len(files2) == 1
-    assert files2[0]["id"] == file2_data["id"]
-    assert files2[0]["filename"] == "user2.wav"
+    files2_data = list_resp2.json()
+    assert len(files2_data["items"]) == 1
+    assert files2_data["items"][0]["id"] == file2_data["id"]
+    assert files2_data["items"][0]["filename"] == "user2.wav"
 
     # Ensure that each user does not see the other's file
-    assert files1[0]["id"] != file2_data["id"]
-    assert files2[0]["id"] != file1_data["id"]
+    assert files1_data["items"][0]["id"] != file2_data["id"]
+    assert files2_data["items"][0]["id"] != file1_data["id"]

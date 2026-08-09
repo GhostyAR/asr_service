@@ -1,7 +1,7 @@
 import uuid
-from typing import Optional, List
+from typing import Optional, List, Tuple
 
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.audio_file import AudioFile
@@ -16,11 +16,21 @@ class AudioFileRepository:
         result = await self.db.execute(select(AudioFile).where(AudioFile.id == id))
         return result.scalar_one_or_none()
 
-    async def get_by_user(self, user_id: str) -> List[AudioFile]:
-        result = await self.db.execute(
-            select(AudioFile).where(AudioFile.user_id == user_id)
+    async def get_by_user(
+        self, user_id: str, search: Optional[str] = None, page: int = 1, size: int = 10
+    ) -> Tuple[List[AudioFile], int]:
+        query = select(AudioFile).where(AudioFile.user_id == user_id)
+        if search:
+            query = query.where(AudioFile.filename.ilike(f"%{search}%"))
+        total = await self.db.execute(
+            select(func.count()).select_from(query.subquery())
         )
-        return result.scalars().all()
+        result = await self.db.execute(
+            query.order_by(AudioFile.uploaded_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        return result.scalars().all(), total.scalar_one()
 
     async def get_by_id(self, id: str, user_id: str) -> Optional[AudioFile]:
         try:
