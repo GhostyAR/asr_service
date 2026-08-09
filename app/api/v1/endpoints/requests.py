@@ -84,6 +84,12 @@ async def list_transcription_requests(
     """
     List transcription requests for the current user with optional search, status filter, and pagination.
     """
+    valid_statuses = {"pending", "processing", "completed", "failed"}
+    if status and status not in valid_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{status}'. Must be one of: {', '.join(valid_statuses)}"
+        )
     repo = TranscriptionRequestRepository(db)
     requests, total = await repo.get_by_user(
         str(current_user.id),

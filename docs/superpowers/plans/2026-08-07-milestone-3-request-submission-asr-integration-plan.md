@@ -1,4 +1,8 @@
 # Milestone 3: Request Submission & ASR Integration Implementation Plan
+**Status:** ✅ IMPLEMENTED AND VERIFIED
+
+> **Note:** This plan was written before implementation began (TDD style). The actual implementation deviated from the original plan in one key way: the `TranscriptionRequest` model does NOT include denormalized file fields (`filename`, `file_path`, `mime_type`, `file_size`, `sha256_checksum`). Instead, only `stored_filename` is copied from `AudioFile` at request creation time. This change was made to fix a 500 error on retry caused by the `unique=True` constraint on `sha256_checksum` when creating duplicate requests for the same file.
+>
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -103,17 +107,9 @@ class TranscriptionRequest(Base):
         nullable=False,
         server_default="pending",
     )
-    filename: Mapped[str] = mapped_column(String, nullable=False)
     stored_filename: Mapped[str] = mapped_column(String, nullable=False)
-    file_path: Mapped[str] = mapped_column(String, nullable=False)
-    uploaded_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), server_default=func.now()
-    )
-    mime_type: Mapped[str] = mapped_column(String, nullable=False)
-    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    sha256_checksum: Mapped[str] = mapped_column(
-        String, nullable=False, unique=True
-    )
+    # NOTE: file_path, mime_type, file_size, sha256_checksum are NOT on this model.
+    # They exist on AudioFile. stored_filename is copied from AudioFile at request creation for search support.
 
     # Relationships
     user: Mapped["User"] = relationship("User", back_populates="transcription_requests")
@@ -262,10 +258,8 @@ async def test_transcription_request_repo_create(async_session):
         user_id=uuid.uuid4(),
         audio_file_id=uuid.uuid4(),
         stored_filename="test.mp3",
-        file_path="user_id/test.mp3",
-        mime_type="audio/mpeg",
-        file_size=1024,
-        sha256_checksum="abc123"
+        # NOTE: file_path, mime_type, file_size, sha256_checksum are NOT passed to create().
+        # They are accessed from the AudioFile record at processing time.
     )
     
     assert request.id is not None
@@ -325,19 +319,12 @@ class TranscriptionRequestRepository:
         user_id: str,
         audio_file_id: str,
         stored_filename: str,
-        file_path: str,
-        mime_type: str,
-        file_size: int,
-        sha256_checksum: str,
     ) -> TranscriptionRequest:
         db_obj = TranscriptionRequest(
             user_id=user_id,
             audio_file_id=audio_file_id,
             stored_filename=stored_filename,
-            file_path=file_path,
-            mime_type=mime_type,
-            file_size=file_size,
-            sha256_checksum=sha256_checksum,
+            # NOTE: file_path, mime_type, file_size, sha256_checksum are NOT stored on this model.
         )
         self.db.add(db_obj)
         await self.db.commit()
@@ -581,10 +568,7 @@ async def submit_transcription_request(
         user_id=user_id,
         audio_file_id=audio_file_id,
         stored_filename=audio_file.stored_filename,
-        file_path=audio_file.file_path,
-        mime_type=audio_file.mime_type,
-        file_size=audio_file.file_size,
-        sha256_checksum=audio_file.sha256_checksum,
+        # NOTE: file_path, mime_type, file_size, sha256_checksum are NOT passed — they are accessed from AudioFile at processing time.
     )
     
     # Schedule background task for processing

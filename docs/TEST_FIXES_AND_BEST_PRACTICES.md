@@ -9,7 +9,7 @@ This document consolidates the findings, fixes, and lessons learned from resolvi
 4. [Best Practices and Guardsrails](#best-practices-and-guardsrails)
 5. [Test Consolidation](#test-consolidation)
 6. [Verification Results](#verification-results)
-7. [Conclusion](#conversion)
+7. [Conclusion](#conclusion)
 
 ---
 
@@ -38,6 +38,7 @@ The test suite exhibited multiple failures across different test files, primaril
 - **Circular Dependency**: In `tests/test_user_repo.py`, a `KeyError: 'AudioFile'` occurred during User mapper initialization due to circular imports.
 - **Inconsistent Fixtures**: Some test files lacked proper database setup and teardown fixtures, leading to errors like `UndefinedTableError: relation 'users' does not exist`.
 - **Incorrect Assertions**: Some tests checked for error messages like `"Could not validate credentials"` when the actual message was `"Not authenticated"`.
+- **TranscriptionRequest Field Removal**: After removing denormalized fields (`file_path`, `mime_type`, `file_size`, `sha256_checksum`) from the `TranscriptionRequest` model to fix a 500 error on retry, tests that instantiated the model with those fields needed to be updated to only use `stored_filename`.
 
 ---
 
@@ -51,6 +52,7 @@ Using systematic debugging (Phase 1-4), the following root causes were identifie
 4. **Fixture Inconsistency**: Lack of standardized test fixtures across test files, leading to setup and teardown issues.
 5. **Circular Imports**: Import order causing KeyError during model initialization.
 6. **Duplicate Code**: Upload-related tests had identical fixture definitions, increasing maintenance overhead.
+7. **Stale Model References**: Tests referenced fields that no longer exist on the model after schema refactoring.
 
 ---
 
@@ -85,6 +87,9 @@ Updated error message assertions to match the actual responses from the applicat
 
 ### 7. Missing Imports
 Added `import uuid` where needed to generate valid UUID strings for negative tests.
+
+### 8. Model Field Synchronization
+After removing denormalized fields from `TranscriptionRequest`, updated all test code that instantiated the model with those fields. The `create()` method on `TranscriptionRequestRepository` now only requires `stored_filename` (in addition to `user_id` and `audio_file_id`), with `file_path`, `mime_type`, `file_size`, and `sha256_checksum` being accessed from the associated `AudioFile` record instead.
 
 ---
 
@@ -133,6 +138,14 @@ To prevent similar issues in the future, adhere to the following guidelines:
 - Ensure each test leaves the database in a clean state (via function-scoped engine with table create/drop).
 - Avoid relying on state from previous tests.
 
+### 9. Keep Tests in Sync with Model Changes
+- When schema changes occur (e.g., removing denormalized fields from a model), audit all test files that reference the affected fields and update them accordingly.
+- Use a TDD approach where the test for the new behavior is written first, then the implementation follows.
+
+### 10. Mock External Services
+- For ASR integration tests, always mock the external ASR service using `httpx.MockTransport` or `respx`.
+- Ensure no actual HTTP calls are made to external services during tests.
+
 ---
 
 ## Test Consolidation
@@ -156,7 +169,27 @@ As part of the improvements, the five upload-related test files were combined in
 - No loss of test coverage: All test scenarios (auth required, oversized file, invalid MIME, invalid extension, valid file) are preserved.
 
 ### Verification
-After consolidation, all tests continued to pass (31/31).
+After consolidation, all tests (the 31 original tests plus additional tests added in later milestones) continued to pass.
+
+---
+
+## Additional Test Coverage
+
+Following Milestones 3 and 4, additional test files were added to cover the new functionality:
+
+### Milestone 3 Tests
+- `tests/test_request_filter_search.py`: Tests for request filtering by status, search by filename/transcript, audio_file_id filtering, and pagination on the `/requests` endpoint.
+- `tests/test_audio_endpoint.py`: Tests for file serving via the `/files/{file_id}/download` endpoint, verifying correct Content-Type and Content-Disposition headers.
+- `tests/test_audio_file_repo.py`: Unit tests for AudioFileRepository including `get_by_user` with search/pagination and `get_by_checksum`.
+- `tests/test_list_endpoint.py`: Integration tests for the paginated file listing endpoint (`/files` with search and pagination).
+
+### Milestone 4 Tests
+- `tests/test_request_filter_search.py`: Expanded to cover retry endpoint behavior (returns 201, only works on failed/completed requests, 404 for non-existent requests).
+- `tests/test_audio_endpoint.py`: Expanded to cover the download endpoint returning correct media types for different audio formats.
+
+### Test Fixtures for ASR Integration
+- ASR service is mocked using `httpx.MockTransport` to simulate successful transcription responses and various error conditions (400, 500, timeouts) without making real HTTP calls.
+- Retry logic tested by simulating transient failures (connection errors, 5xx responses) and verifying the client retries with exponential backoff.
 
 ---
 
@@ -203,7 +236,7 @@ tests/test_user_repo.py::test_get_by_email PASSED                        [ 87%]
 tests/test_user_repo.py::test_get_by_email_not_found PASSED              [ 90%]
 tests/test_user_repo.py::test_get_user PASSED                            [ 93%]
 tests/test_user_repo.py::test_get_user_not_found PASSED                  [ 96%]
-tests/test_user_repo.py::test_get_multi_users PASSED                     [100%]
+tests/test_user_repo.py::test_get_multi_users PASSED                    [100%]
 
 =============================== warnings summary ===============================
 ... (various deprecation warnings) ...
@@ -211,7 +244,31 @@ tests/test_user_repo.py::test_get_multi_users PASSED                     [100%]
 ======================= 31 passed, 55 warnings in 9.16s ========================
 ```
 
-All 31 tests pass, confirming that the ASR service functionality is correctly validated by the test suite.
+All 31 tests pass for the Milestone 1-2 functionality, confirming that the base ASR service functionality is correctly validated by the test suite.
+
+After Milestones 3 and 4, additional test files were added covering ASR client integration, request submission, status polling, filtering, search, pagination, retry, and audio download endpoints. See the [Additional Test Coverage](#additional-test-coverage) section below for details.
+
+---
+
+## Additional Test Coverage
+
+Following Milestones 3 and 4, additional test files were added to cover the new functionality:
+
+### Milestone 3 Tests
+- `tests/test_asr_client.py`: Unit tests for ASR service client with mocked HTTP responses
+- `tests/test_request_service.py`: Unit tests for `submit_transcription_request()` with mocked repositories
+- `tests/test_request_submit.py`: Integration test for request submission endpoint
+- `tests/test_request_status.py`: Integration test for status polling and retrieval
+- `tests/test_request_auth.py`: Security tests for request endpoints (authentication required)
+- `tests/test_transcription_request_repo.py`: Unit tests for TranscriptionRequestRepository (model creation, schema validation, repository create method)
+
+### Milestone 4 Tests
+- `tests/test_request_filter_search.py`: Integration tests for request filtering (pagination, search by filename/transcript, status filter, audio_file_id filter, auth required, retry success, retry invalid status, retry not found)
+- `tests/test_audio_endpoint.py`: Integration tests for audio file download endpoint and file listing with pagination/search
+
+### Test Fixtures for ASR Integration
+- ASR service is mocked using `httpx.MockTransport` and `unittest.mock.AsyncMock` to simulate successful transcription responses and various error conditions without making real HTTP calls.
+- Retry logic is tested by simulating transient failures (connection errors, 5xx responses) and verifying the client retries with exponential backoff.
 
 ---
 
@@ -219,9 +276,9 @@ All 31 tests pass, confirming that the ASR service functionality is correctly va
 
 By applying systematic debugging, we identified and resolved the root causes of test failures: missing prerequisite data, transaction management conflicts, and improper UUID handling. The solutions implemented not only fixed the immediate issues but also established a consistent, maintainable test suite architecture.
 
-The consolidation of upload-related tests further improved maintainability without sacrificing coverage.
+The consolidation of upload-related tests further improved maintainability without sacrificing coverage, and the gradual addition of tests across milestones ensures each feature is properly validated.
 
 Adhering to the best practices outlined above will help prevent similar issues in the future, ensuring a robust and reliable test suite for the ASR service.
 
---- 
-*Document last updated: 2026-08-06*
+---
+*Document last updated: 2026-08-09*

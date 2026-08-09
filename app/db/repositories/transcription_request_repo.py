@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional, List, Tuple
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,8 +12,12 @@ class TranscriptionRequestRepository:
         self.db = db
 
     async def get(self, id: str) -> Optional[TranscriptionRequest]:
+        try:
+            id_uuid = uuid.UUID(id)
+        except ValueError:
+            return None
         result = await self.db.execute(
-            select(TranscriptionRequest).where(TranscriptionRequest.id == id)
+            select(TranscriptionRequest).where(TranscriptionRequest.id == id_uuid)
         )
         return result.scalar_one_or_none()
 
@@ -31,9 +36,17 @@ class TranscriptionRequestRepository:
         page: int = 1,
         size: int = 10,
     ) -> Tuple[List[TranscriptionRequest], int]:
-        query = select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id)
+        try:
+            user_id_uuid = uuid.UUID(user_id)
+        except ValueError:
+            return [], 0
+        query = select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id_uuid)
         if audio_file_id:
-            query = query.where(TranscriptionRequest.audio_file_id == audio_file_id)
+            try:
+                audio_file_id_uuid = uuid.UUID(audio_file_id)
+            except ValueError:
+                return [], 0
+            query = query.where(TranscriptionRequest.audio_file_id == audio_file_id_uuid)
         if search:
             query = query.where(
                 or_(
@@ -54,10 +67,15 @@ class TranscriptionRequestRepository:
         return result.scalars().all(), total.scalar_one()
 
     async def get_by_id_and_user(self, id: str, user_id: str) -> Optional[TranscriptionRequest]:
+        try:
+            id_uuid = uuid.UUID(id)
+            user_id_uuid = uuid.UUID(user_id)
+        except ValueError:
+            return None
         result = await self.db.execute(
             select(TranscriptionRequest).where(
-                TranscriptionRequest.id == id,
-                TranscriptionRequest.user_id == user_id
+                TranscriptionRequest.id == id_uuid,
+                TranscriptionRequest.user_id == user_id_uuid
             )
         )
         return result.scalar_one_or_none()
