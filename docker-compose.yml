@@ -19,6 +19,22 @@ services:
       timeout: 5s
       retries: 5
 
+  asr-service:
+    build:
+      context: .
+      dockerfile: mock_asr_service/Dockerfile
+    container_name: asr-service
+    restart: unless-stopped
+    environment:
+      - MOCK_ASR_mock_text=hello world
+    ports:
+      - "8001:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   app:
     build: .
     container_name: asr_app

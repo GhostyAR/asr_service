@@ -40,16 +40,35 @@ corresponding frontend UI.
 - **Verify:** `curl http://localhost:8000/login` returns 200, `/dashboard` no longer
   500s (returns 401 without token, 200 with valid token). All 9 relevant tests pass.
 
-#### Task 2: Start the ASR service container
-- **File:** `docker-compose.yml`, `.env`
-- **Problem:** `ASR_SERVICE_URL=http://asr-service:8000/transcribe` but no `asr-service`
-  container exists in `docker-compose.yml`. All transcription requests fail with
-  `[Errno -5] No address associated with hostname`.
-- **Steps:**
-  1. Add an `asr-service` container to `docker-compose.yml` (or point to a real ASR service)
-  2. Ensure healthcheck passes
-- **Verify:** Submitting a transcription request results in `status: pending` or `processing`
-  (not immediately `failed`)
+#### ✅ Task 2: Start the ASR service container — **COMPLETE** (temporary mock)
+- **Files:** `docker-compose.yml`, `.env`, `.env.example`, `mock_asr_service/main.py` (new),
+  `mock_asr_service/Dockerfile` (new)
+- **Root cause:** `ASR_SERVICE_URL` pointed to `http://asr-service:8000/transcribe` but no
+  `asr-service` container existed in `docker-compose.yml`. All transcription requests failed
+  with `[Errno -5] No address associated with hostname`. Additionally, the `.env` URL included
+  `/transcribe` and the `ASRClient` appended `/transcribe` again, producing a double path
+  (`http://asr-service:8000/transcribe/transcribe`).
+- **Changes made:**
+  1. Created `mock_asr_service/main.py` — a minimal FastAPI app with:
+     - `GET /health` → `{"status": "ok"}`
+     - `POST /transcribe` → `{"text": "hello world"}` (configurable via `MOCK_ASR_mock_text`)
+  2. Created `mock_asr_service/Dockerfile` — builds the mock service with FastAPI, uvicorn,
+     pydantic-settings, and python-multipart
+  3. Added `asr-service` container to `docker-compose.yml`:
+     - Uses `mock_asr_service/Dockerfile`
+     - Container name: `asr-service`, internal port 8000, host port 8001
+     - Healthcheck on `/health`
+     - Environment: `MOCK_ASR_mock_text=hello world`
+  4. Fixed `ASR_SERVICE_URL` in `.env` and `.env.example`:
+     `http://asr-service:8000/transcribe` → `http://asr-service:8000`
+     (the client already appends `/transcribe`)
+- **Verify:** Submitted a transcription request end-to-end:
+  - Upload audio file ✅ → file stored, file ID returned
+  - Submit transcription request ✅ → `status: "pending"`
+  - Background processing ✅ → ASR service called, request completed
+  - Final status: `status: "completed"`, `result_text: "hello world"`
+  - Direct mock test: `POST /transcribe` → `{"text":"hello world"}` ✅
+  - Health check: `GET /health` → `{"status":"ok"}` ✅
 
 ### 🟠 HIGH
 
