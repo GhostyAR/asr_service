@@ -17,6 +17,11 @@ class UserRead(UserBase):
     is_active: bool
     created_at: datetime
 
+    @property
+    def is_authenticated(self) -> bool:
+        """Whether this user is authenticated (always True for UserRead instances)."""
+        return True
+
     class Config:
         from_attributes = True
 

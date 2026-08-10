@@ -121,6 +121,9 @@ venv.bak/
 # macOS
 .DS_Store
 
+#playwright
+/.playwright-mcp
+
 # Docker
 docker-compose.override.yml
 

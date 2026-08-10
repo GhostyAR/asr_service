@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Request, Depends
+from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
@@ -16,6 +17,9 @@ app = FastAPI(
 
 # Set up Jinja2 templates
 templates = Jinja2Templates(directory="templates")
+# Provide a no-op get_flashed_messages so base.html (which uses Flask's
+# flash pattern) renders without error under FastAPI/Jinja2.
+templates.env.globals["get_flashed_messages"] = lambda: []
 
 
 @app.on_event("startup")
@@ -23,6 +27,30 @@ async def on_startup():
     # Create tables if they don't exist (for dev; in prod use Alembic)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+
+@app.get("/", tags=["root"])
+async def index(request: Request):
+    """Render the landing page."""
+    return templates.TemplateResponse("index.html", {"request": request, "current_user": None})
+
+
+@app.get("/login", tags=["auth"])
+async def login_page(request: Request):
+    """Render the login page."""
+    return templates.TemplateResponse("auth/login.html", {"request": request, "current_user": None})
+
+
+@app.get("/register", tags=["auth"])
+async def register_page(request: Request):
+    """Render the register page."""
+    return templates.TemplateResponse("auth/register.html", {"request": request, "current_user": None})
+
+
+@app.get("/logout", tags=["auth"])
+async def logout(request: Request):
+    """Log out the current user and redirect to the login page."""
+    return RedirectResponse(url="/login", status_code=303)
 
 
 @app.get("/health", tags=["health"])
