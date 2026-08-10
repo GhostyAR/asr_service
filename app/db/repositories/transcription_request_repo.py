@@ -13,8 +13,8 @@ class TranscriptionRequestRepository:
 
     async def get(self, id: str) -> Optional[TranscriptionRequest]:
         try:
-            id_uuid = uuid.UUID(id)
-        except ValueError:
+            id_uuid = uuid.UUID(str(id))
+        except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
             select(TranscriptionRequest).where(TranscriptionRequest.id == id_uuid)
@@ -37,14 +37,14 @@ class TranscriptionRequestRepository:
         size: int = 10,
     ) -> Tuple[List[TranscriptionRequest], int]:
         try:
-            user_id_uuid = uuid.UUID(user_id)
-        except ValueError:
+            user_id_uuid = uuid.UUID(str(user_id))
+        except (ValueError, AttributeError, TypeError):
             return [], 0
         query = select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id_uuid)
         if audio_file_id:
             try:
-                audio_file_id_uuid = uuid.UUID(audio_file_id)
-            except ValueError:
+                audio_file_id_uuid = uuid.UUID(str(audio_file_id))
+            except (ValueError, AttributeError, TypeError):
                 return [], 0
             query = query.where(TranscriptionRequest.audio_file_id == audio_file_id_uuid)
         if search:
@@ -68,9 +68,9 @@ class TranscriptionRequestRepository:
 
     async def get_by_id_and_user(self, id: str, user_id: str) -> Optional[TranscriptionRequest]:
         try:
-            id_uuid = uuid.UUID(id)
-            user_id_uuid = uuid.UUID(user_id)
-        except ValueError:
+            id_uuid = uuid.UUID(str(id))
+            user_id_uuid = uuid.UUID(str(user_id))
+        except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
             select(TranscriptionRequest).where(

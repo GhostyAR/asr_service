@@ -1,5 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import NullPool
 from app.core.config import settings
 
 # Build async database URL
@@ -12,6 +13,7 @@ engine: AsyncEngine = create_async_engine(
     SQLALCHEMY_DATABASE_URL,
     echo=settings.DEBUG,
     future=True,
+    poolclass=NullPool,
 )
 
 AsyncSessionLocal = sessionmaker(

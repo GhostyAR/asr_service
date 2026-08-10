@@ -34,9 +34,9 @@ class AudioFileRepository:
 
     async def get_by_id(self, id: str, user_id: str) -> Optional[AudioFile]:
         try:
-            id_uuid = uuid.UUID(id)
-            user_id_uuid = uuid.UUID(user_id)
-        except ValueError:
+            id_uuid = uuid.UUID(str(id))
+            user_id_uuid = uuid.UUID(str(user_id))
+        except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
             select(AudioFile).where(AudioFile.id == id_uuid, AudioFile.user_id == user_id_uuid)
