@@ -63,9 +63,7 @@ document.getElementById('registerForm').addEventListener('submit', function(e) {
 
 document.getElementById('showLoginLink').addEventListener('click', function(e) {
     e.preventDefault();
-    // In a real app, you'd change the view to show login form
-    // For simplicity, we'll just show an alert
-    alert('Redirect to login page');
+    window.location.href = '/login';
 });
 </script>
 {% endblock %}

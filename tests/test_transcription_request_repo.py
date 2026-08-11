@@ -79,7 +79,8 @@ def test_transcription_request_schemas():
         audio_file_id=uuid.uuid4(),
         status="pending",
         created_at=datetime.now(),
-        updated_at=datetime.now()
+        updated_at=datetime.now(),
+        stored_filename="test.mp3"
     )
     assert read_data.id is not None
     assert read_data.status == "pending"

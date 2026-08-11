@@ -102,7 +102,7 @@ async def test_protected_route_without_token(client):
     response = await client.get("/api/v1/auth/me")
 
     assert response.status_code == 401
-    assert "Not authenticated" in response.json()["detail"]
+    assert "Could not validate credentials" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

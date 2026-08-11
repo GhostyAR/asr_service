@@ -49,8 +49,10 @@ async def register_page(request: Request):
 
 @app.get("/logout", tags=["auth"])
 async def logout(request: Request):
-    """Log out the current user and redirect to the login page."""
-    return RedirectResponse(url="/login", status_code=303)
+    """Log out the current user by clearing the auth cookie, then redirect."""
+    response = RedirectResponse(url="/login", status_code=303)
+    response.delete_cookie(key="access_token", httponly=True, samesite="lax")
+    return response
 
 
 @app.get("/health", tags=["health"])

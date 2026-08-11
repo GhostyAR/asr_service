@@ -30,5 +30,10 @@ class User(Base):
         "TranscriptionRequest", back_populates="user", lazy="selectin"
     )
 
+    @property
+    def is_authenticated(self) -> bool:
+        """Whether this user is authenticated (always True for User instances)."""
+        return True
+
     def __repr__(self) -> str:
         return f"<User id={self.id} email={self.email}>"

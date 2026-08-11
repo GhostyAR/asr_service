@@ -81,7 +81,7 @@ async def test_upload_auth_required(client):
     )
 
     assert response.status_code == 401
-    assert "Not authenticated" in response.json()["detail"]
+    assert "Could not validate credentials" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

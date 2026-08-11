@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status, Query
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status, Query, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from pydantic import BaseModel
@@ -157,3 +157,33 @@ async def retry_transcription_request(
             detail="Failed to retrieve the new transcription request"
         )
     return new_request
+
+
+@router.get("/{request_id}/download")
+async def download_transcription(
+    request_id: str,
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserRead = Depends(get_current_user),
+):
+    """
+    Download the transcription result as a plain-text file.
+    Only available for completed requests that have result_text.
+    """
+    repo = TranscriptionRequestRepository(db)
+    request = await repo.get_by_id_and_user(request_id, str(current_user.id))
+    if not request:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transcription request not found or access denied"
+        )
+    if request.status != "completed" or not request.result_text:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No transcription result available for download"
+        )
+    filename = f"transcription-{str(request_id)[:8]}.txt"
+    return Response(
+        content=request.result_text,
+        media_type="text/plain",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    )

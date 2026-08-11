@@ -13,7 +13,7 @@
                 <form id="loginForm">
                     <div class="mb-3">
                         <label for="email" class="form-label">Email address</label>
-                        <input type="email" class="form-control" id="email" name="email" required>
+                        <input type="email" class="form-control" id="email" name="username" required>
                     </div>
                     <div class="mb-3">
                         <label for="password" class="form-label">Password</label>
@@ -47,14 +47,20 @@ document.getElementById('loginForm').addEventListener('submit', function(e) {
     })
     .then(response => {
         if (!response.ok) {
-            return response.json().then(err => { throw new Error(err.detail || 'Login failed'); });
+            return response.json().then(err => {
+                const msg = Array.isArray(err.detail)
+                    ? err.detail.map(e => e.msg).join(', ')
+                    : (err.detail || 'Login failed');
+                throw new Error(msg);
+            });
         }
         return response.json();
     })
     .then(data => {
-        // Store token in localStorage
+        // Token is set as httpOnly cookie by the server (response.set_cookie)
+        // Also store in localStorage as a fallback for XHR Authorization headers
         localStorage.setItem('access_token', data.access_token);
-        // Redirect to dashboard or home
+        // Redirect to dashboard — the browser sends the cookie automatically
         window.location.href = '/dashboard';
     })
     .catch(error => {
@@ -64,9 +70,7 @@ document.getElementById('loginForm').addEventListener('submit', function(e) {
 
 document.getElementById('showRegisterLink').addEventListener('click', function(e) {
     e.preventDefault();
-    // In a real app, you'd change the view to show registration form
-    // For simplicity, we'll just show an alert
-    alert('Redirect to register page');
+    window.location.href = '/register';
 });
 </script>
 {% endblock %}

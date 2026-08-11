@@ -17,5 +17,6 @@ class TranscriptionRequestRead(BaseModel):
     completed_at: Optional[datetime] = None
     result_text: Optional[str] = None
     error_message: Optional[str] = None
+    stored_filename: str
 
     model_config = ConfigDict(from_attributes=True)

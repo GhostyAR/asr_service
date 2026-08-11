@@ -3,6 +3,7 @@
 {% block title %}Dashboard - ASR Service{% endblock %}
 
 {% block content %}
+<!-- Upload Section -->
 <div class="row">
   <div class="col-md-8 offset-md-2">
     <h2 class="mb-4">Upload Audio File</h2>
@@ -20,11 +21,106 @@
   </div>
 </div>
 
-<div class="row">
+<!-- My Files Table -->
+<div class="row mt-5">
   <div class="col-md-8 offset-md-2">
     <h2 class="mb-4">My Files</h2>
-    <div id="file-list" class="list-group mb-4">
-      <!-- File items will be inserted here by JavaScript -->
+    <div class="row mb-3">
+      <div class="col-md-5">
+        <input type="text" id="search-files" class="form-control" placeholder="Search files by filename...">
+      </div>
+      <div class="col-md-2">
+        <button id="apply-file-search" class="btn btn-outline-primary">Apply</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-striped" id="file-table">
+        <thead>
+          <tr><th>Filename</th><th>Uploaded</th><th>Size</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="file-table-body"></tbody>
+      </table>
+    </div>
+    <nav id="file-pagination"></nav>
+  </div>
+</div>
+
+<!-- My Requests Table -->
+<div class="row mt-5">
+  <div class="col-md-8 offset-md-2">
+    <h2 class="mb-4">My Requests</h2>
+    <div class="row mb-3">
+      <div class="col-md-5">
+        <input type="text" id="search-transcription" class="form-control" placeholder="Search by filename or transcription text...">
+      </div>
+      <div class="col-md-3">
+        <select id="filter-status" class="form-select">
+          <option value="">All Statuses</option>
+          <option value="pending">Pending</option>
+          <option value="processing">Processing</option>
+          <option value="completed">Completed</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <button id="apply-filters" class="btn btn-outline-primary">Apply</button>
+        <button id="reset-filters" class="btn btn-outline-secondary">Reset</button>
+      </div>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-striped" id="request-table">
+        <thead>
+          <tr>
+            <th>Status</th>
+            <th>Stored Filename</th>
+            <th>Requested</th>
+            <th>Result</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="request-table-body"></tbody>
+      </table>
+    </div>
+    <nav id="request-pagination"></nav>
+  </div>
+</div>
+
+<!-- Audio Playback Modal -->
+<div class="modal fade" id="audioModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Audio Player</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div id="audio-waveform"></div>
+        <div id="audio-error" class="text-danger mt-2" style="display:none;"></div>
+      </div>
+      <div class="modal-footer">
+        <button id="audio-play-pause" class="btn btn-primary">Play</button>
+        <span id="audio-time" class="text-muted small">0:00 / 0:00</span>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Transcript Modal -->
+<div class="modal fade" id="transcriptModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Transcript</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <textarea id="transcript-text" class="form-control" rows="10" readonly></textarea>
+      </div>
+      <div class="modal-footer">
+        <button id="transcript-export" class="btn btn-success">Export TXT</button>
+        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
     </div>
   </div>
 </div>
@@ -32,45 +128,76 @@
 
 {% block scripts %}
 <script>
-  // Get the current user's ID from the token in localStorage (if needed for display)
-  // Actually, we don't need the user ID for the upload endpoint because the backend gets it from the token.
-  // We'll just use the token for authorization.
-
   const token = localStorage.getItem('access_token');
   const apiBase = '/api/v1';
 
-  // Upload zone functionality
+  // === Status badge classes ===
+  const STATUS_BADGE_CLASS = {
+    pending: 'bg-secondary',
+    processing: 'bg-info',
+    completed: 'bg-success',
+    failed: 'bg-danger'
+  };
+
+  function authHeaders() {
+    return token ? { 'Authorization': 'Bearer ' + token } : {};
+  }
+
+  function formatFileSize(bytes) {
+    return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  }
+
+  function formatDate(isoString) {
+    return new Date(isoString).toLocaleString();
+  }
+
+  function formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return m + ':' + s.toString().padStart(2, '0');
+  }
+
+  function showResult(message, type) {
+    const el = document.getElementById('upload-result');
+    el.innerHTML = '<div class="alert alert-' + type + ' alert-dismissible fade show" role="alert">'
+      + message
+      + '<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>'
+      + '</div>';
+    setTimeout(function() { el.innerHTML = ''; }, 5000);
+  }
+
+  function showToast(message, type) {
+    showResult(message, type);
+  }
+
+  // === Upload Section ===
+
   const uploadZone = document.getElementById('upload-zone');
   const fileInput = document.getElementById('file-input');
   const progressBar = document.getElementById('progress-bar');
   const progressPercent = document.getElementById('progress-percent');
-  const uploadResult = document.getElementById('upload-result');
-  const fileList = document.getElementById('file-list');
 
-  // Trigger file input click when clicking on the upload zone
-  uploadZone.addEventListener('click', () => {
+  uploadZone.addEventListener('click', function() {
     fileInput.click();
   });
 
-  // Handle file selection via file input
-  fileInput.addEventListener('change', (e) => {
+  fileInput.addEventListener('change', function(e) {
     if (e.target.files.length > 0) {
       uploadFile(e.target.files[0]);
     }
   });
 
-  // Handle drag & drop
-  uploadZone.addEventListener('dragover', (e) => {
+  uploadZone.addEventListener('dragover', function(e) {
     e.preventDefault();
     uploadZone.classList.add('border-primary');
   });
 
-  uploadZone.addEventListener('dragleave', (e) => {
+  uploadZone.addEventListener('dragleave', function(e) {
     e.preventDefault();
     uploadZone.classList.remove('border-primary');
   });
 
-  uploadZone.addEventListener('drop', (e) => {
+  uploadZone.addEventListener('drop', function(e) {
     e.preventDefault();
     uploadZone.classList.remove('border-primary');
     if (e.dataTransfer.files.length > 0) {
@@ -79,7 +206,6 @@
   });
 
   function uploadFile(file) {
-    // Validate file type (frontend validation, backend also validates)
     const allowedExtensions = ['.mp3', '.wav', '.m4a', '.ogg', '.flac'];
     const fileExt = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
     if (!allowedExtensions.includes(fileExt)) {
@@ -87,24 +213,18 @@
       return;
     }
 
-    // Reset UI
     progressBar.style.width = '0%';
     progressPercent.textContent = '';
-    uploadResult.textContent = '';
+    showResult('', '');
     uploadZone.classList.add('border-primary');
 
-    // Create FormData
     const formData = new FormData();
     formData.append('file', file);
 
-    // Create XMLHttpRequest for progress updates
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `${apiBase}/uploads/upload`, true);
+    xhr.open('POST', apiBase + '/uploads/upload', true);
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
 
-    // Set authorization header
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-
-    // Update progress
     xhr.upload.onprogress = function(e) {
       if (e.lengthComputable) {
         const percentComplete = (e.loaded / e.total) * 100;
@@ -113,25 +233,19 @@
       }
     };
 
-    // Handle response
     xhr.onload = function() {
       uploadZone.classList.remove('border-primary');
       if (xhr.status >= 200 && xhr.status < 300) {
         const response = JSON.parse(xhr.responseText);
-        showResult(`File uploaded successfully: ${response.filename}`, 'success');
-        // Clear file input
+        showResult('File uploaded successfully: ' + response.filename, 'success');
         fileInput.value = '';
-        // Refresh file list
-        loadFileList();
+        loadFiles();
       } else {
         let errorMsg = 'Upload failed';
         try {
           const errorData = JSON.parse(xhr.responseText);
-          errorData = errorData.detail || errorData.message || errorMsg;
-          errorMsg = `Upload failed: ${errorData}`;
-        } catch (e) {
-          // Keep default error message
-        }
+          errorMsg = 'Upload failed: ' + (errorData.detail || errorMsg);
+        } catch (e) { /* keep default */ }
         showResult(errorMsg, 'danger');
       }
     };
@@ -141,74 +255,458 @@
       showResult('Upload error: network issue', 'danger');
     };
 
-    // Send the request
     xhr.send(formData);
   }
 
-  function showResult(message, type) {
-    uploadResult.innerHTML = `<div class="alert alert-${type} alert-dismissible fade show" role="alert">
-                              ${message}
-                              <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                            </div>`;
-    // Auto-hide after 5 seconds
-    setTimeout(() => {
-      uploadResult.innerHTML = '';
-    }, 5000);
-  }
+  // === File Table ===
 
-  function loadFileList() {
-    // Fetch the file list for the current user
+  let fileState = { search: '', page: 1, size: 10 };
+
+  function loadFiles(search, page, size) {
+    search = search || '';
+    page = page || fileState.page;
+    size = size || fileState.size;
+    fileState.search = search;
+    fileState.page = page;
+    fileState.size = size;
+
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    params.set('page', page);
+    params.set('size', size);
+
     const xhr = new XMLHttpRequest();
-    xhr.open('GET', `${apiBase}/uploads/files`, true);
-    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    xhr.open('GET', apiBase + '/uploads/files?' + params.toString(), true);
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
 
     xhr.onload = function() {
       if (xhr.status >= 200 && xhr.status < 300) {
-        const files = JSON.parse(xhr.responseText);
-        renderFileList(files);
+        const data = JSON.parse(xhr.responseText);
+        renderFileTable(data);
       } else {
-        fileList.innerHTML = '<p class="text-danger">Failed to load file list</p>';
+        document.getElementById('file-table-body').innerHTML =
+          '<tr><td colspan="4" class="text-danger text-center">Failed to load files</td></tr>';
       }
     };
 
     xhr.onerror = function() {
-      fileList.innerHTML = '<p class="text-danger">Error loading file list</p>';
+      document.getElementById('file-table-body').innerHTML =
+        '<tr><td colspan="4" class="text-danger text-center">Error loading files</td></tr>';
     };
 
     xhr.send();
   }
 
-  function renderFileList(files) {
-    if (files.length === 0) {
-      fileList.innerHTML = '<p class="text-muted">No files uploaded yet.</p>';
-      return;
+  function renderFileTable(data) {
+    const tbody = document.getElementById('file-table-body');
+    if (data.items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">No files uploaded yet.</td></tr>';
+    } else {
+      tbody.innerHTML = data.items.map(function(file) {
+        return '<tr>'
+          + '<td>' + file.filename + '</td>'
+          + '<td>' + formatDate(file.uploaded_at) + '</td>'
+          + '<td>' + formatFileSize(file.file_size) + '</td>'
+          + '<td>'
+          + '<a href="' + apiBase + '/uploads/files/' + file.id + '/download" class="btn btn-outline-primary btn-sm" target="_blank">Download</a>'
+          + '<button class="btn btn-outline-secondary btn-sm" onclick="openAudioModal(\'' + file.id + '\')">Play</button>'
+          + '</td>'
+          + '</tr>';
+      }).join('');
     }
-
-    let html = '';
-    files.forEach(file => {
-      // Format the uploaded_at timestamp (assuming it's an ISO string)
-      const uploadedAt = new Date(file.uploaded_at).toLocaleString();
-      // Format file size
-      const sizeInMB = (file.file_size / (1024 * 1024)).toFixed(2);
-      html += `
-        <div class="list-item d-flex justify-content-between align-items-center p-3 border-bottom">
-          <div>
-            <strong>${file.filename}</strong><br>
-            <small class="text-muted">Uploaded: ${uploadedAt} | Size: ${sizeInMB} MB</small>
-          </div>
-          <div>
-            <!-- Download link placeholder (disabled) -->
-            <a href="#" class="btn btn-outline-secondary btn-sm disabled" tabindex="-1" role="button" aria-disabled="true">
-              Download
-            </a>
-          </div>
-        </div>
-      `;
+    renderPagination('file-pagination', data.page, data.pages, function(p) {
+      loadFiles(fileState.search, p, fileState.size);
     });
-    fileList.innerHTML = html;
   }
 
-  // Initialize: load file list on page load
-  document.addEventListener('DOMContentLoaded', loadFileList);
+  // === Request Table ===
+
+  let requestState = { search: '', status: '', page: 1, size: 10 };
+
+  function loadRequests(search, status, page, size) {
+    search = search || '';
+    status = status || '';
+    page = page || requestState.page;
+    size = size || requestState.size;
+    requestState.search = search;
+    requestState.status = status;
+    requestState.page = page;
+    requestState.size = size;
+
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (status) params.set('status', status);
+    params.set('page', page);
+    params.set('size', size);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', apiBase + '/requests/?' + params.toString(), true);
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const data = JSON.parse(xhr.responseText);
+        renderRequestTable(data);
+      } else {
+        document.getElementById('request-table-body').innerHTML =
+          '<tr><td colspan="5" class="text-danger text-center">Failed to load requests</td></tr>';
+      }
+    };
+
+    xhr.onerror = function() {
+      document.getElementById('request-table-body').innerHTML =
+        '<tr><td colspan="5" class="text-danger text-center">Error loading requests</td></tr>';
+    };
+
+    xhr.send();
+  }
+
+  function renderRequestTable(data) {
+    const tbody = document.getElementById('request-table-body');
+    if (data.items.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="text-muted text-center">No transcription requests yet.</td></tr>';
+    } else {
+      tbody.innerHTML = data.items.map(function(req) {
+        const createdAt = formatDate(req.created_at);
+        const badgeClass = STATUS_BADGE_CLASS[req.status] || 'bg-secondary';
+        const badgeText = req.status.charAt(0).toUpperCase() + req.status.slice(1);
+        const resultPreview = req.result_text
+          ? req.result_text.substring(0, 80) + (req.result_text.length > 80 ? '...' : '')
+          : '';
+        const errorDisplay = req.error_message
+          ? '<span class="text-danger small">' + req.error_message + '</span>'
+          : '';
+        const displayText = resultPreview || errorDisplay || '<span class="text-muted">-</span>';
+
+        let actions = '';
+        if (req.status === 'failed' || req.status === 'completed') {
+          actions += '<button class="btn btn-outline-warning btn-sm" onclick="retryRequest(\'' + req.id + '\')">Retry</button>';
+        }
+        if (req.status === 'completed') {
+          actions += ' <button class="btn btn-outline-success btn-sm" onclick="viewTranscript(\'' + req.id + '\')">View Transcript</button>';
+          actions += ' <button class="btn btn-outline-secondary btn-sm" onclick="exportTxtFromRow(\'' + req.id + '\')">Export TXT</button>';
+        }
+
+        return '<tr id="request-row-' + req.id + '">'
+          + '<td><span class="badge ' + badgeClass + '">' + badgeText + '</span></td>'
+          + '<td>' + (req.stored_filename || '') + '</td>'
+          + '<td>' + createdAt + '</td>'
+          + '<td class="text-truncate" style="max-width:200px;">' + displayText + '</td>'
+          + '<td>' + actions + '</td>'
+          + '</tr>';
+      }).join('');
+    }
+    renderPagination('request-pagination', data.page, data.pages, function(p) {
+      loadRequests(requestState.search, requestState.status, p, requestState.size);
+    });
+    updatePolling();
+  }
+
+  // === Pagination Helper ===
+
+  function renderPagination(containerId, currentPage, totalPages, onPageClick) {
+    const container = document.getElementById(containerId);
+    if (totalPages <= 1) { container.innerHTML = ''; return; }
+
+    let html = '<nav><ul class="pagination justify-content-center">';
+    const maxVisible = 5;
+    let start = Math.max(1, currentPage - Math.floor(maxVisible / 2));
+    let end = Math.min(totalPages, start + maxVisible - 1);
+    if (end - start < maxVisible - 1) { start = Math.max(1, end - maxVisible + 1); }
+
+    for (let p = start; p <= end; p++) {
+      html += '<li class="page-item ' + (p === currentPage ? 'active' : '') + '">'
+        + '<a class="page-link" href="#" data-page="' + p + '">' + p + '</a>'
+        + '</li>';
+    }
+    html += '</ul></nav>';
+    container.innerHTML = html;
+
+    container.querySelectorAll('.page-link').forEach(function(link) {
+      link.addEventListener('click', function(e) {
+        e.preventDefault();
+        const pageNum = parseInt(this.getAttribute('data-page'));
+        onPageClick(pageNum);
+      });
+    });
+  }
+
+  // === Audio Playback (Modal) — file rows only ===
+
+  let currentWavesurfer = null;
+  let audioBlobUrl = null;
+
+  function openAudioModal(fileId) {
+    stopCurrentPlayer();
+
+    const modalEl = document.getElementById('audioModal');
+    const modal = new bootstrap.Modal(modalEl);
+
+    document.getElementById('audio-waveform').innerHTML = '<p class="text-muted">Loading audio...</p>';
+    document.getElementById('audio-error').style.display = 'none';
+    document.getElementById('audio-time').textContent = '0:00 / 0:00';
+    document.getElementById('audio-play-pause').textContent = 'Play';
+
+    modal.show();
+
+    // Fetch audio as blob with auth header
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', apiBase + '/uploads/files/' + fileId + '/download');
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+    xhr.responseType = 'blob';
+
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const blob = xhr.response;
+        audioBlobUrl = URL.createObjectURL(blob);
+        initWavesurfer(audioBlobUrl);
+      } else {
+        document.getElementById('audio-waveform').innerHTML = '';
+        document.getElementById('audio-error').textContent = 'Failed to load audio file.';
+        document.getElementById('audio-error').style.display = 'block';
+      }
+    };
+
+    xhr.onerror = function() {
+      document.getElementById('audio-error').textContent = 'Network error loading audio.';
+      document.getElementById('audio-error').style.display = 'block';
+    };
+
+    xhr.send();
+  }
+
+  function initWavesurfer(url) {
+    const waveformEl = document.getElementById('audio-waveform');
+    waveformEl.innerHTML = '';
+
+    currentWavesurfer = WaveSurfer.create({
+      container: waveformEl,
+      waveColor: '#495057',
+      progressColor: '#0d6efd',
+      cursorWidth: 1,
+      interact: true,
+      normalize: true,
+      height: 60
+    });
+
+    currentWavesurfer.load(url);
+
+    currentWavesurfer.on('ready', function() {
+      document.getElementById('audio-time').textContent =
+        formatTime(0) + ' / ' + formatTime(currentWavesurfer.getDuration());
+    });
+
+    currentWavesurfer.on('audioprocess', function(time) {
+      if (currentWavesurfer) {
+        document.getElementById('audio-time').textContent =
+          formatTime(currentWavesurfer.getCurrentTime()) + ' / ' + formatTime(currentWavesurfer.getDuration());
+      }
+    });
+
+    currentWavesurfer.on('finish', function() {
+      document.getElementById('audio-play-pause').textContent = 'Play';
+    });
+
+    currentWavesurfer.on('error', function(err) {
+      document.getElementById('audio-error').textContent = 'Audio playback error: ' + err;
+      document.getElementById('audio-error').style.display = 'block';
+    });
+  }
+
+  function stopCurrentPlayer() {
+    if (currentWavesurfer) {
+      currentWavesurfer.stop();
+      currentWavesurfer = null;
+    }
+    if (audioBlobUrl) {
+      URL.revokeObjectURL(audioBlobUrl);
+      audioBlobUrl = null;
+    }
+  }
+
+  function closeAudioModal() {
+    const modalEl = document.getElementById('audioModal');
+    const modal = bootstrap.Modal.getInstance(modalEl);
+    if (modal) {
+      modal.hide();
+    }
+    stopCurrentPlayer();
+  }
+
+  // Wire up play/pause button in audio modal footer
+  document.getElementById('audio-play-pause').addEventListener('click', function() {
+    if (currentWavesurfer) {
+      currentWavesurfer.playPause();
+      const isPlaying = currentWavesurfer.isPlaying();
+      this.textContent = isPlaying ? 'Pause' : 'Play';
+    }
+  });
+
+  // Clean up player when audio modal closes
+  document.getElementById('audioModal').addEventListener('hidden.bs.modal', function() {
+    stopCurrentPlayer();
+  });
+
+  // === Retry (optimistic update + success/error toast) ===
+
+  function retryRequest(requestId) {
+    const row = document.getElementById('request-row-' + requestId);
+    const badge = row ? row.querySelector('.badge') : null;
+    const originalHtml = badge ? badge.innerHTML : '';
+    const originalClass = badge ? badge.className : '';
+
+    // Optimistic: update badge to "Pending" immediately
+    if (badge) {
+      badge.className = 'badge bg-secondary';
+      badge.textContent = 'Pending';
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', apiBase + '/requests/' + requestId + '/retry');
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        showToast('Retry submitted! A new request has been created.', 'success');
+        loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
+      } else {
+        // Rollback badge
+        if (badge) {
+          badge.className = originalClass;
+          badge.innerHTML = originalHtml;
+        }
+        let errorMsg = 'Retry failed';
+        try {
+          const errorData = JSON.parse(xhr.responseText);
+          errorMsg = errorData.detail || errorMsg;
+        } catch (e) { /* keep default */ }
+        showToast('Error: ' + errorMsg, 'danger');
+      }
+    };
+
+    xhr.onerror = function() {
+      if (badge) {
+        badge.className = originalClass;
+        badge.innerHTML = originalHtml;
+      }
+      showToast('Network error during retry', 'danger');
+    };
+
+    xhr.send();
+  }
+
+  // === Transcript Modal ===
+
+  let currentTranscriptRequest = null;
+
+  function viewTranscript(requestId) {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', apiBase + '/requests/' + requestId);
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+
+    xhr.onload = function() {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        const req = JSON.parse(xhr.responseText);
+        currentTranscriptRequest = req;
+        document.getElementById('transcript-text').value = req.result_text || '';
+        const modalEl = document.getElementById('transcriptModal');
+        const modal = new bootstrap.Modal(modalEl);
+        modal.show();
+      } else {
+        showToast('Failed to load transcript', 'danger');
+      }
+    };
+    xhr.onerror = function() {
+      showToast('Error loading transcript', 'danger');
+    };
+    xhr.send();
+  }
+
+  function exportTxt() {
+    // Called from transcript modal footer (server-side download endpoint)
+    if (currentTranscriptRequest) {
+      const link = document.createElement('a');
+      link.href = apiBase + '/requests/' + currentTranscriptRequest.id + '/download';
+      link.target = '_blank';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  }
+
+  function exportTxtFromRow(requestId) {
+    // Called from request row Export TXT button (server-side download endpoint)
+    const link = document.createElement('a');
+    link.href = apiBase + '/requests/' + requestId + '/download';
+    link.target = '_blank';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+
+  // === Polling ===
+
+  let pollInterval = null;
+
+  function updatePolling() {
+    const rows = document.querySelectorAll('#request-table-body tr');
+    let needsPolling = false;
+    rows.forEach(function(row) {
+      const badge = row.querySelector('.badge');
+      if (badge) {
+        const text = badge.textContent.toLowerCase();
+        if (text.includes('pending') || text.includes('processing')) {
+          needsPolling = true;
+        }
+      }
+    });
+
+    if (needsPolling && !pollInterval) {
+      pollInterval = setInterval(pollRequests, 3000);
+    } else if (!needsPolling && pollInterval) {
+      clearInterval(pollInterval);
+      pollInterval = null;
+    }
+  }
+
+  function pollRequests() {
+    if (document.hidden) return;
+    loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
+  }
+
+  document.addEventListener('visibilitychange', function() {
+    if (!document.hidden && pollInterval) {
+      pollRequests();
+    }
+  });
+
+  // === Filter Controls ===
+
+  document.getElementById('apply-file-search').addEventListener('click', function() {
+    loadFiles(document.getElementById('search-files').value.trim(), 1, 10);
+  });
+
+  document.getElementById('apply-filters').addEventListener('click', function() {
+    loadRequests(
+      document.getElementById('search-transcription').value.trim(),
+      document.getElementById('filter-status').value,
+      1, 10
+    );
+  });
+
+  document.getElementById('reset-filters').addEventListener('click', function() {
+    document.getElementById('search-transcription').value = '';
+    document.getElementById('filter-status').value = '';
+    loadRequests('', '', 1, 10);
+  });
+
+  document.getElementById('transcript-export').addEventListener('click', exportTxt);
+
+  // === Initialize ===
+
+  document.addEventListener('DOMContentLoaded', function() {
+    loadFiles();
+    loadRequests();
+  });
 </script>
 {% endblock %}

@@ -72,22 +72,74 @@ corresponding frontend UI.
 
 ### 🟠 HIGH
 
-#### Task 3: Implement Milestone 4 UI features in `dashboard.html`
+#### ✅ Task 3: Implement Milestone 4 UI features in `dashboard.html` — **COMPLETE**
 - **File:** `templates/dashboard.html`
-- **Problem:** API endpoints exist for Milestone 4 (search, filter, audio playback, retry)
-  but the dashboard template only has upload + file list. No UI for:
-  - Viewing transcription requests (list/search/filter)
-  - Audio playback with wavesurfer.js
-  - Retrying transcription requests
-  - Exporting transcriptions (TXT download)
-- **Steps:**
-  1. Add a "Transcription Requests" section to the dashboard
-  2. Wire up the list endpoint to display requests with status badges
-  3. Add search/filter controls (search text, status dropdown)
-  4. Add wavesurfer.js audio playback for files with completed transcriptions
-  5. Add retry button for failed/completed requests
-  6. Add TXT export button per completed transcription
-- **Verify:** UI shows requests, search works, audio plays, retry creates new request
+- **Problem was:** API endpoints exist for Milestone 4 (search, filter, audio playback, retry)
+  but the dashboard template only had upload + file list (list-group with disabled download links).
+  No UI for: viewing transcription requests (list/search/filter), audio playback with wavesurfer.js,
+  retrying transcription requests, or exporting transcriptions (TXT download).
+- **Changes made:**
+  1. **Rebuilt `dashboard.html`** from list-group layout to two Bootstrap tables:
+     - "My Files" table: Filename, Uploaded, Size, Actions (Download link + Play button)
+     - "My Requests" table: Status (badge), Stored Filename, Requested, Result, Actions
+  2. **Search/filter controls** added: `#search-files` + Apply for files; `#search-transcription`,
+     `#filter-status` (pending/processing/completed/failed dropdown), Apply + Reset for requests.
+     Both tables use debounced search on the API endpoints (`GET /uploads/files` and
+     `GET /requests/` with page/size params).
+  3. **`app/schemas/transcription_request.py`**: Added `stored_filename: str` to
+     `TranscriptionRequestRead` (the model already had the column; the schema was missing it).
+     This aligns the response with the design spec (section 226) so the dashboard can display
+     the stored filename column.
+  4. **`app/api/v1/endpoints/requests.py`**: Added `GET /api/v1/requests/{request_id}/download`
+     endpoint returning `Response(content=result_text, media_type="text/plain")` with
+     `Content-Disposition: attachment; filename="transcription-{id[:8]}.txt"`. Only available
+     for completed requests with result_text (400 if not completed, 404 if not found, 401 if
+     unauthenticated). Endpoint name `/download` matches the design spec (Milestone 5).
+  5. **`templates/base.html`**: Added `<script src="/static/js/wavesurfer.min.js">` in `<head>`
+     so wavesurfer is available globally for the audio playback modal.
+  6. **Audio playback modal** (`#audioModal`): Play button on **file rows only** (not request rows,
+     per design spec). Opens a modal with wavesurfer waveform. Audio is fetched as a blob via
+     `XMLHttpRequest` with the Bearer token (`responseType: 'blob'`), converted to an
+     `ObjectURL` via `URL.createObjectURL()`, and loaded into wavesurfer. `URL.revokeObjectURL()`
+     is called on modal close to prevent memory leaks. Play/pause button, time display in footer.
+  7. **Transcript modal** (`#transcriptModal`): "View Transcript" button on completed request rows
+     fetches `GET /requests/{id}`, displays `result_text` in a read-only textarea. Footer has
+     Export TXT button + Close.
+  8. **Export TXT in BOTH places** (per user instruction): row-level Export TXT button on completed
+     request rows AND in the transcript modal footer. Both call the server-side
+     `GET /api/v1/requests/{request_id}/download` endpoint by opening it in a `_blank` link
+     (server sets `Content-Disposition: attachment` to trigger browser download).
+  9. **Retry**: Optimistic badge→`Pending` immediately on click (no confirmation dialog),
+     success toast ("Retry submitted!"), error rollback + toast on failure. Uses existing
+     `POST /requests/{id}/retry` endpoint.
+  10. **Status polling**: `setInterval` every 3s, only when pending/processing rows exist.
+      Page Visibility API (`visibilitychange` listener) pauses when tab hidden, fires immediately
+      on tab focus.
+  11. **Status badges**: `pending`→`bg-secondary`, `processing`→`bg-info`,
+      `completed`→`bg-success`, `failed`→`bg-danger` — matching design spec colors.
+  12. **Empty/loading states**: "No files uploaded yet" / "No transcription requests yet" +
+      error states for failed API calls.
+  13. Fixed `renderPagination`: uses data-attribute + event listener approach instead of fragile
+      `toString().replace()` string manipulation.
+- **New test file:** `tests/test_request_download.py` — 4 tests covering: completed download
+  (200 + correct content/type/attachment header), non-completed (400), not-found (404), auth
+  required (401).
+- **Updated test file:** `tests/test_frontend_routes.py` — added 7 new tests for dashboard
+  rendering, JS function presence, search/filter/polling controls, download link not disabled,
+  audio/transcript modals. Also added 2 tests for login/register `window.location.href` fix.
+- **Updated:** `tests/test_transcription_request_repo.py` — added `stored_filename="test.mp3"`
+  to the `TranscriptionRequestRead` schema test to match the new required field.
+- **Verify (live, via curl against running Docker app):**
+  - Dashboard renders with My Files table, My Requests table, wavesurfer.js loaded — ✅
+  - All 28 required JS functions present (loadFiles, loadRequests, renderFileTable,
+    renderRequestTable, openAudioModal, closeAudioModal, retryRequest, viewTranscript,
+    exportTxt, exportTxtFromRow, showToast, renderPagination, updatePolling, etc.) — ✅
+  - All 11 tests in `test_frontend_routes.py` pass — ✅
+  - All 4 tests in `test_request_download.py` pass — ✅
+  - Full suite: 69 tests pass — ✅
+  - Live flow: register → login → upload → submit request → ASR processes (mock) →
+    download endpoint returns `text/plain` with `Content-Disposition: attachment` — ✅
+  - Swagger `/docs` shows the new `GET /requests/{request_id}/download` endpoint — ✅
 
 #### Task 4: Fix login/register template navigation
 - **Files:** `templates/auth/login.html`, `templates/auth/register.html`
