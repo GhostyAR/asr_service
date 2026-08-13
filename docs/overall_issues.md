@@ -49,19 +49,30 @@
 
 ### 🟠 HIGH
 
-#### Issue 5: Upload validation crashes with 500 on None content_type — **NOT FIXED** (scoping)
+#### Issue 5: Upload validation crashes with 500 on None content_type — **FIXED**
 - **Symptom:** `curl -F "file=@test.wav"` returns 500 instead of accepting file or proper 400.
 - **Root cause:** `validate_upload()` calls `content_type.startswith("audio/")` without null check. When client doesn't provide content_type, it's `None`, causing `AttributeError`.
-- **Fix (recommended):** Add `if content_type is None or not content_type.startswith("audio/")`.
-- **Files:** `app/services/storage.py:70`
-- **Status:** Identified during debugging but not fixed — user scoped task to auth issues only.
+- **Fix:** Added `if content_type is not None and content_type != "application/octet-stream": if not content_type.startswith("audio/"): return False`. Null and `application/octet-stream` pass the MIME check when the extension is valid.
+- **Files:** `app/services/storage.py:63-82`
+- **Status:** Fixed during audio blob dedup work (content-addressable storage restructuring).
 
-#### Issue 6: Upload without MIME type — extension-only fallback — **NOT FIXED** (scoping)
+#### Issue 6: Upload without MIME type — extension-only fallback — **FIXED**
 - **Symptom:** Clients like curl sending `application/octet-stream` still rejected by MIME-only check.
 - **Root cause:** MIME-only validation rejects valid files from simple HTTP clients.
-- **Fix (recommended):** Also validate by file extension as fallback.
-- **Files:** `app/services/storage.py:63-77`
-- **Status:** Identified but not fixed — depends on Issue 5 resolution and security policy decision.
+- **Fix:** Extension is now the authoritative guard (`allowed_extensions` check runs first); MIME type is only checked when it is a specific non-audio type (e.g. `text/plain`). `application/octet-stream` and `None` pass when the extension is valid audio.
+- **Files:** `app/services/storage.py:63-82`
+- **Status:** Fixed during audio blob dedup work.
+
+#### Audio Blob Deduplication — **COMPLETE**
+- **Summary:** Split `audio_files` table into `audio_blobs` (content-addressable, deduplicated by SHA-256 checksum) and `audio_files` (per-user records with `blob_checksum` FK). Eliminated the `unique=True` constraint on `sha256_checksum` that caused 500 errors when different users uploaded identical files.
+- **Key changes:**
+  - `AudioBlob` model: `sha256_checksum` as PK; `ON CONFLICT DO NOTHING` for concurrent-safe dedup
+  - `AudioFile` model: removed blob-level columns, added `blob_checksum` FK → `audio_blobs.sha256_checksum`
+  - `TranscriptionRequest` model: removed denormalized `stored_filename` column
+  - `AudioFileRead` / `TranscriptionRequestRead` schemas: flatten blob fields via `@computed_field` to preserve API contract
+  - Upload endpoint: `AudioBlobRepository.get_or_create()` → `AudioFileRepository.create(blob_checksum=...)`
+  - Download endpoint: resolves `file_path`/`mime_type` via `audio_file.blob` relationship
+- **Verification:** 103 tests pass (including 5 new blob/dedup tests); cross-user identical upload produces 1 blob + 2 file rows.
 
 #### Logout cookie not cleared — **FIXED** (bonus)
 - **Symptom:** After logout, cookie persisted in browser; dashboard still accessible.

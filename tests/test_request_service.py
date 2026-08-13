@@ -16,13 +16,17 @@ async def test_submit_transcription_request():
     session = AsyncMock()
 
     # Mock audio file
+    # Mock audio file with blob relationship (file_path now accessed via blob)
+    fake_blob = MagicMock()
+    fake_blob.stored_filename = "stored_filename.mp3"
+    fake_blob.file_path = f"{fixed_user_id}/stored_filename.mp3"
+    fake_blob.mime_type = "audio/mpeg"
+    fake_blob.file_size = 1024
+    fake_blob.sha256_checksum = "abc123"
+
     fake_audio_file = MagicMock()
     fake_audio_file.id = fixed_audio_file_id
-    fake_audio_file.stored_filename = "stored_filename.mp3"
-    fake_audio_file.file_path = f"{fixed_user_id}/stored_filename.mp3"
-    fake_audio_file.mime_type = "audio/mpeg"
-    fake_audio_file.file_size = 1024
-    fake_audio_file.sha256_checksum = "abc123"
+    fake_audio_file.blob = fake_blob
 
     # Mock transcription request
     fake_transcription_request = MagicMock()
@@ -70,11 +74,10 @@ async def test_submit_transcription_request():
         # Check the keyword arguments passed to create
         args, kwargs = mock_request_repo.create.call_args
         # We expect the following keyword arguments (excluding self):
-        # obj_in, user_id, audio_file_id, stored_filename
+        # obj_in, user_id, audio_file_id
         assert "obj_in" in kwargs
         assert kwargs["user_id"] == str(fixed_user_id)
         assert kwargs["audio_file_id"] == str(fixed_audio_file_id)
-        assert kwargs["stored_filename"] == "stored_filename.mp3"
 
         # Assert that background task was added
         background_tasks.add_task.assert_called_once()

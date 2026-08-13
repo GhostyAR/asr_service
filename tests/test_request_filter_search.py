@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from app.db.repositories.transcription_request_repo import TranscriptionRequestRepository
 from app.db.repositories.audio_file_repo import AudioFileRepository
+from app.db.repositories.audio_blob_repo import AudioBlobRepository
 from app.db.models.user import User
 from app.db.models.audio_file import AudioFile
 from app.db.models.transcription_request import TranscriptionRequest
@@ -25,7 +26,6 @@ async def test_request_list_with_pagination(client: AsyncClient, db: AsyncSessio
             obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
             user_id=str(test_user.id),
             audio_file_id=str(test_audio_file.id),
-            stored_filename=f"unique_file_{i}.mp3",
         )
 
     # Login
@@ -58,13 +58,11 @@ async def test_request_list_with_search(client: AsyncClient, db: AsyncSession, t
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="alpha.mp3",
     )
     await repo.create(
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="beta.wav",
     )
     # Add results
     req1 = await repo.get_by_audio_file(str(test_audio_file.id))
@@ -98,13 +96,11 @@ async def test_request_list_with_status_filter(client: AsyncClient, db: AsyncSes
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="status_test_1.mp3",
     )
     req2 = await repo.create(
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="status_test_2.mp3",
     )
     # Set statuses
     await repo.update_status(req1.id, "failed", str(test_user.id))
@@ -133,28 +129,30 @@ async def test_request_list_with_audio_file_filter(client: AsyncClient, db: Asyn
     """Test audio_file_id filter on the requests list endpoint."""
     repo = TranscriptionRequestRepository(db)
     # Create a second audio file
+    blob_repo = AudioBlobRepository(db)
+    await blob_repo.get_or_create(
+        stored_filename="file2.wav",
+        file_path=f"{test_user.id}/file2.wav",
+        file_size=2048,
+        mime_type="audio/wav",
+        sha256_checksum="checksum2",
+    )
     audio_repo = AudioFileRepository(db)
     file2 = await audio_repo.create(
         obj_in=AudioFileCreate(filename="another.wav"),
         user_id=str(test_user.id),
-        stored_filename="file2.wav",
-        file_path=f"{test_user.id}/file2.wav",
-        mime_type="audio/wav",
-        file_size=2048,
-        sha256_checksum="checksum2"
+        blob_checksum="checksum2",
     )
     # Create requests for both files
     await repo.create(
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename=test_audio_file.stored_filename,
     )
     await repo.create(
         obj_in=TranscriptionRequestCreate(audio_file_id=file2.id),
         user_id=str(test_user.id),
         audio_file_id=str(file2.id),
-        stored_filename=file2.stored_filename,
     )
 
     # Login
@@ -190,7 +188,6 @@ async def test_request_retry(client: AsyncClient, db: AsyncSession, test_user: U
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="retry_test.mp3",
     )
     # Set status to failed
     await repo.update_status(req.id, "failed", str(test_user.id))
@@ -222,7 +219,6 @@ async def test_request_retry_invalid_status(client: AsyncClient, db: AsyncSessio
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename=test_audio_file.stored_filename,
     )
 
     # Login

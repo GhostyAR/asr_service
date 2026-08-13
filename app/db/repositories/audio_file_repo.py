@@ -3,6 +3,7 @@ from typing import Optional, List, Tuple
 
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import joinedload
 
 from app.db.models.audio_file import AudioFile
 from app.schemas.audio_file import AudioFileCreate
@@ -13,7 +14,11 @@ class AudioFileRepository:
         self.db = db
 
     async def get(self, id: str) -> Optional[AudioFile]:
-        result = await self.db.execute(select(AudioFile).where(AudioFile.id == id))
+        result = await self.db.execute(
+            select(AudioFile)
+            .options(joinedload(AudioFile.blob))
+            .where(AudioFile.id == id)
+        )
         return result.scalar_one_or_none()
 
     async def get_by_user(
@@ -26,7 +31,8 @@ class AudioFileRepository:
             select(func.count()).select_from(query.subquery())
         )
         result = await self.db.execute(
-            query.order_by(AudioFile.uploaded_at.desc())
+            query.options(joinedload(AudioFile.blob))
+            .order_by(AudioFile.uploaded_at.desc())
             .offset((page - 1) * size)
             .limit(size)
         )
@@ -39,16 +45,9 @@ class AudioFileRepository:
         except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
-            select(AudioFile).where(AudioFile.id == id_uuid, AudioFile.user_id == user_id_uuid)
-        )
-        return result.scalar_one_or_none()
-
-    async def get_by_checksum(self, user_id: str, sha256_checksum: str) -> Optional[AudioFile]:
-        result = await self.db.execute(
-            select(AudioFile).where(
-                AudioFile.user_id == user_id,
-                AudioFile.sha256_checksum == sha256_checksum
-            )
+            select(AudioFile)
+            .options(joinedload(AudioFile.blob))
+            .where(AudioFile.id == id_uuid, AudioFile.user_id == user_id_uuid)
         )
         return result.scalar_one_or_none()
 
@@ -56,24 +55,16 @@ class AudioFileRepository:
         self,
         obj_in: AudioFileCreate,
         user_id: str,
-        stored_filename: str,
-        file_path: str,
-        mime_type: str,
-        file_size: int,
-        sha256_checksum: str,
+        blob_checksum: str,
     ) -> AudioFile:
         db_obj = AudioFile(
             user_id=user_id,
             filename=obj_in.filename,
-            stored_filename=stored_filename,
-            file_path=file_path,
-            mime_type=mime_type,
-            file_size=file_size,
-            sha256_checksum=sha256_checksum,
+            blob_checksum=blob_checksum,
         )
         self.db.add(db_obj)
         await self.db.commit()
-        await self.db.refresh(db_obj)
+        await self.db.refresh(db_obj, attribute_names=["blob"])
         return db_obj
 
     async def delete(self, id: str, user_id: str) -> bool:

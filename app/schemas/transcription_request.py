@@ -1,5 +1,5 @@
-from pydantic import BaseModel, ConfigDict, UUID4
-from typing import Optional
+from pydantic import BaseModel, ConfigDict, UUID4, computed_field, Field
+from typing import Optional, Any
 from datetime import datetime
 
 
@@ -17,6 +17,16 @@ class TranscriptionRequestRead(BaseModel):
     completed_at: Optional[datetime] = None
     result_text: Optional[str] = None
     error_message: Optional[str] = None
-    stored_filename: str
+
+    # The audio_file relationship (with its blob) is populated via from_attributes
+    # but excluded from the serialized response. The stored_filename computed
+    # field below navigates audio_file → blob → stored_filename.
+    audio_file: Optional[Any] = Field(default=None, exclude=True, repr=False)
 
     model_config = ConfigDict(from_attributes=True)
+
+    @computed_field  # type: ignore[misc]
+    @property
+    def stored_filename(self) -> str:
+        """Sourced from audio_file.blob.stored_filename instead of a denormalized column."""
+        return self.audio_file.blob.stored_filename

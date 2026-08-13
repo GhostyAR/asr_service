@@ -8,6 +8,7 @@ from app.api.deps import get_async_db, get_current_user
 from app.schemas.user import UserRead
 from app.core.config import settings
 from app.db.repositories.audio_file_repo import AudioFileRepository
+from app.db.repositories.audio_blob_repo import AudioBlobRepository
 import os
 
 from app.schemas.audio_file import AudioFileCreate, AudioFileRead
@@ -57,22 +58,24 @@ async def upload_file(
 
     # Save file to disk and compute checksum
     upload_result = save_upload_file(file, str(current_user.id), settings.UPLOAD_DIR)
-    stored_filename = upload_result["stored_filename"]
-    file_path = upload_result["file_path"]
-    size = upload_result["size"]
-    checksum = upload_result["checksum"]
 
-    # Save metadata to database via repository
+    # Get or create the blob (handles cross-user dedup)
+    blob_repo = AudioBlobRepository(db)
+    blob = await blob_repo.get_or_create(
+        stored_filename=upload_result["stored_filename"],
+        file_path=upload_result["file_path"],
+        file_size=upload_result["size"],
+        mime_type=file.content_type or "",
+        sha256_checksum=upload_result["checksum"],
+    )
+
+    # Create per-user file record referencing the blob
     repo = AudioFileRepository(db)
     audio_file_create = AudioFileCreate(filename=file.filename)
     audio_file = await repo.create(
         obj_in=audio_file_create,
         user_id=str(current_user.id),
-        stored_filename=stored_filename,
-        file_path=file_path,
-        mime_type=file.content_type,
-        file_size=size,
-        sha256_checksum=checksum,
+        blob_checksum=upload_result["checksum"],
     )
 
     return audio_file
@@ -119,10 +122,10 @@ async def download_file(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found"
         )
-    file_path = get_file_path(file.file_path, settings.UPLOAD_DIR)
+    file_path = get_file_path(file.blob.file_path, settings.UPLOAD_DIR)
     if not os.path.exists(file_path):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found on disk"
         )
-    return FileResponse(file_path, media_type=file.mime_type, filename=file.filename)
+    return FileResponse(file_path, media_type=file.blob.mime_type, filename=file.filename)

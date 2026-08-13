@@ -2,8 +2,10 @@ import uuid
 from typing import Optional, List, Tuple
 from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
 from app.db.models.transcription_request import TranscriptionRequest
+from app.db.models.audio_file import AudioFile
 from app.schemas.transcription_request import TranscriptionRequestCreate
 
 
@@ -17,13 +19,17 @@ class TranscriptionRequestRepository:
         except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
-            select(TranscriptionRequest).where(TranscriptionRequest.id == id_uuid)
+            select(TranscriptionRequest)
+            .options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
+            .where(TranscriptionRequest.id == id_uuid)
         )
         return result.scalar_one_or_none()
 
     async def get_by_user_simple(self, user_id: str) -> List[TranscriptionRequest]:
         result = await self.db.execute(
-            select(TranscriptionRequest).where(TranscriptionRequest.user_id == user_id)
+            select(TranscriptionRequest)
+            .options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
+            .where(TranscriptionRequest.user_id == user_id)
         )
         return result.scalars().all()
 
@@ -48,10 +54,13 @@ class TranscriptionRequestRepository:
                 return [], 0
             query = query.where(TranscriptionRequest.audio_file_id == audio_file_id_uuid)
         if search:
-            query = query.where(
-                or_(
-                    TranscriptionRequest.stored_filename.ilike(f"%{search}%"),
-                    TranscriptionRequest.result_text.ilike(f"%{search}%"),
+            query = (
+                query.join(TranscriptionRequest.audio_file)
+                .where(
+                    or_(
+                        AudioFile.filename.ilike(f"%{search}%"),
+                        TranscriptionRequest.result_text.ilike(f"%{search}%"),
+                    )
                 )
             )
         if status:
@@ -60,7 +69,8 @@ class TranscriptionRequestRepository:
             select(func.count()).select_from(query.subquery())
         )
         result = await self.db.execute(
-            query.order_by(TranscriptionRequest.created_at.desc())
+            query.options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
+            .order_by(TranscriptionRequest.created_at.desc())
             .offset((page - 1) * size)
             .limit(size)
         )
@@ -73,7 +83,9 @@ class TranscriptionRequestRepository:
         except (ValueError, AttributeError, TypeError):
             return None
         result = await self.db.execute(
-            select(TranscriptionRequest).where(
+            select(TranscriptionRequest)
+            .options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
+            .where(
                 TranscriptionRequest.id == id_uuid,
                 TranscriptionRequest.user_id == user_id_uuid
             )
@@ -82,7 +94,9 @@ class TranscriptionRequestRepository:
 
     async def get_by_audio_file(self, audio_file_id: str) -> List[TranscriptionRequest]:
         result = await self.db.execute(
-            select(TranscriptionRequest).where(TranscriptionRequest.audio_file_id == audio_file_id)
+            select(TranscriptionRequest)
+            .options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
+            .where(TranscriptionRequest.audio_file_id == audio_file_id)
         )
         return result.scalars().all()
 
@@ -91,12 +105,10 @@ class TranscriptionRequestRepository:
         obj_in: TranscriptionRequestCreate,
         user_id: str,
         audio_file_id: str,
-        stored_filename: str,
     ) -> TranscriptionRequest:
         db_obj = TranscriptionRequest(
             user_id=user_id,
             audio_file_id=audio_file_id,
-            stored_filename=stored_filename,
         )
         self.db.add(db_obj)
         await self.db.commit()

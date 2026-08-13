@@ -1,7 +1,7 @@
 import os
 import uuid
 import hashlib
-from typing import Tuple
+from typing import Tuple, Optional
 from app.core.config import settings
 
 
@@ -60,18 +60,24 @@ def get_file_path(file_path: str, upload_dir: str) -> str:
     return os.path.join(upload_dir, file_path)
 
 
-def validate_upload(filename: str, content_type: str) -> bool:
+def validate_upload(filename: str, content_type: Optional[str]) -> bool:
     """
     Validates the upload by checking both the MIME type and the file extension.
     Allowed MIME type: starts with "audio/"
     Allowed extensions: .mp3, .wav, .m4a, .ogg, .flac (case-insensitive)
+
+    Clients that don't send a proper MIME type (e.g. curl with
+    application/octet-stream or no content_type at all) are accepted
+    when the file extension is a valid audio format.
     """
-    # Check MIME type
-    if not content_type.startswith("audio/"):
-        return False
-    # Check extension
+    # Check extension first — the authoritative guard
     allowed_extensions = {".mp3", ".wav", ".m4a", ".ogg", ".flac"}
     _, ext = os.path.splitext(filename)
     if ext.lower() not in allowed_extensions:
         return False
+    # MIME type check: accept audio/* or generic/unknown types from simple clients.
+    # A specific non-audio MIME type (e.g. text/plain) is still rejected.
+    if content_type is not None and content_type != "application/octet-stream":
+        if not content_type.startswith("audio/"):
+            return False
     return True

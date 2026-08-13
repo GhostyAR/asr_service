@@ -19,7 +19,6 @@ async def test_download_transcription_completed(
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="download_test.mp3",
     )
     await repo.update_result(req.id, "Hello world transcription", str(test_user.id))
 
@@ -49,7 +48,6 @@ async def test_download_transcription_not_completed(
         obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename="pending_download.mp3",
     )
 
     login_response = await client.post(

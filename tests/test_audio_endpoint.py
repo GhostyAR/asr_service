@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models.user import User
 from app.db.models.audio_file import AudioFile
 from app.db.repositories.audio_file_repo import AudioFileRepository
+from app.db.repositories.audio_blob_repo import AudioBlobRepository
 from app.schemas.audio_file import AudioFileCreate
 
 
@@ -69,15 +70,19 @@ async def test_files_list_with_pagination(client: AsyncClient, db: AsyncSession,
 async def test_files_list_with_search(client: AsyncClient, db: AsyncSession, test_user: User, test_audio_file: AudioFile):
     """Test search filter on the files list endpoint."""
     # Create an audio file with a known name
+    blob_repo = AudioBlobRepository(db)
+    await blob_repo.get_or_create(
+        stored_filename="unique_test.mp3",
+        file_path=f"{test_user.id}/unique_test.mp3",
+        file_size=1024,
+        mime_type="audio/mpeg",
+        sha256_checksum="checksum_unique",
+    )
     audio_repo = AudioFileRepository(db)
     await audio_repo.create(
         obj_in=AudioFileCreate(filename="uniquetestfile.mp3"),
         user_id=str(test_user.id),
-        stored_filename="unique_test.mp3",
-        file_path=f"{test_user.id}/unique_test.mp3",
-        mime_type="audio/mpeg",
-        file_size=1024,
-        sha256_checksum="checksum_unique"
+        blob_checksum="checksum_unique",
     )
 
     # Login

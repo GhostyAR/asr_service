@@ -8,6 +8,7 @@ from app.db.models.transcription_request import TranscriptionRequest
 from app.db.models.audio_file import AudioFile
 from app.db.models.user import User
 from app.schemas.user import UserCreate
+from app.schemas.transcription_request import TranscriptionRequestCreate
 from app.core.security import get_password_hash
 from uuid import uuid4
 
@@ -72,10 +73,9 @@ async def test_get_transcription_request_wrong_user(client: AsyncClient, db: Asy
     # Create a transcription request for test_user
     repo = TranscriptionRequestRepository(db)
     request = await repo.create(
-        obj_in=None,
+        obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename=test_audio_file.stored_filename,
     )
 
     # Try to get the request as user2

@@ -42,13 +42,13 @@ async def submit_transcription_request(
             detail="Audio file not found or access denied"
         )
 
-    # Create transcription request record
+    # Create transcription request record (stored_filename is now a computed
+    # field on TranscriptionRequestRead that navigates audio_file.blob)
     request_repo = TranscriptionRequestRepository(session)
     transcription_request = await request_repo.create(
         obj_in=TranscriptionRequestCreate(audio_file_id=audio_file_id),
         user_id=user_id,
         audio_file_id=audio_file_id,
-        stored_filename=audio_file.stored_filename,
     )
 
     # Schedule background task for processing
@@ -84,7 +84,7 @@ async def _process_transcription_request(
         await request_repo.update_status(request_id, "processing", user_id)
 
         try:
-            # Get file path from storage
+            # Get file path from storage — resolve through blob relationship
             audio_file_repo = AudioFileRepository(session)
             audio_file = await audio_file_repo.get_by_id(audio_file_id, user_id)
             if not audio_file:
@@ -92,8 +92,8 @@ async def _process_transcription_request(
                 await request_repo.update_error(request_id, "Audio file not found", user_id)
                 return
 
-            # Get absolute file path
-            file_path = storage.get_file_path(audio_file.file_path, settings.UPLOAD_DIR)
+            # Get absolute file path via blob relationship
+            file_path = storage.get_file_path(audio_file.blob.file_path, settings.UPLOAD_DIR)
 
             # Initialize ASR client
             asr_client = ASRClient()

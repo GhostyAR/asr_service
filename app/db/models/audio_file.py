@@ -1,12 +1,17 @@
 import uuid
 from datetime import datetime
-from typing import List
+from typing import List, TYPE_CHECKING
 
-from sqlalchemy import Boolean, Column, DateTime, Integer, String, ForeignKey, func
+from sqlalchemy import DateTime, String, ForeignKey, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
+
+if TYPE_CHECKING:
+    from app.db.models.audio_blob import AudioBlob
+    from app.db.models.user import User
+    from app.db.models.transcription_request import TranscriptionRequest
 
 
 class AudioFile(Base):
@@ -19,19 +24,16 @@ class AudioFile(Base):
         UUID(as_uuid=True), ForeignKey("users.id"), nullable=False
     )
     filename: Mapped[str] = mapped_column(String, nullable=False)
-    stored_filename: Mapped[str] = mapped_column(String, nullable=False)
-    file_path: Mapped[str] = mapped_column(String, nullable=False)
+    blob_checksum: Mapped[str] = mapped_column(
+        String, ForeignKey("audio_blobs.sha256_checksum"), nullable=False
+    )
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    mime_type: Mapped[str] = mapped_column(String, nullable=False)
-    file_size: Mapped[int] = mapped_column(Integer, nullable=False)
-    sha256_checksum: Mapped[str] = mapped_column(
-        String, nullable=False, unique=True
-    )
 
-    # Relationship
+    # Relationships
     user: Mapped["User"] = relationship("User", back_populates="audio_files")
+    blob: Mapped["AudioBlob"] = relationship("AudioBlob", back_populates="audio_files")
     transcription_requests: Mapped[List["TranscriptionRequest"]] = relationship(
         "TranscriptionRequest", back_populates="audio_file", lazy="selectin"
     )

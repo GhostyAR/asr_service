@@ -114,17 +114,25 @@ async def test_audio_file(async_session, test_user):
     """Create a test audio file for the test user."""
     from app.db.models.audio_file import AudioFile
     from app.db.repositories.audio_file_repo import AudioFileRepository
+    from app.db.repositories.audio_blob_repo import AudioBlobRepository
     from app.schemas.audio_file import AudioFileCreate
 
+    checksum = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    # Create the blob first (content-addressable)
+    blob_repo = AudioBlobRepository(async_session)
+    await blob_repo.get_or_create(
+        stored_filename="a1b2c3d4-e5f6-7890-g1h2-i3j4k5l6m7n8.mp3",
+        file_path=f"{test_user.id}/a1b2c3d4-e5f6-7890-g1h2-i3j4k5l6m7n8.mp3",
+        file_size=1024,
+        mime_type="audio/mpeg",
+        sha256_checksum=checksum,
+    )
+    # Create the per-user file record referencing the blob
     audio_repo = AudioFileRepository(async_session)
     audio_file_in = AudioFileCreate(filename="test.mp3")
     audio_file = await audio_repo.create(
         obj_in=audio_file_in,
         user_id=str(test_user.id),
-        stored_filename="a1b2c3d4-e5f6-7890-g1h2-i3j4k5l6m7n8.mp3",
-        file_path=f"{test_user.id}/a1b2c3d4-e5f6-7890-g1h2-i3j4k5l6m7n8.mp3",
-        mime_type="audio/mpeg",
-        file_size=1024,
-        sha256_checksum="e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        blob_checksum=checksum,
     )
     return audio_file

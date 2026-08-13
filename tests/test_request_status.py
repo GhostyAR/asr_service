@@ -6,6 +6,7 @@ from app.db.repositories.transcription_request_repo import TranscriptionRequestR
 from app.db.models.transcription_request import TranscriptionRequest
 from app.db.models.audio_file import AudioFile
 from app.db.models.user import User
+from app.schemas.transcription_request import TranscriptionRequestCreate
 from uuid import uuid4
 
 
@@ -22,10 +23,9 @@ async def test_get_transcription_request(client: AsyncClient, db: AsyncSession, 
     # Create a transcription request directly in DB for testing
     repo = TranscriptionRequestRepository(db)
     request = await repo.create(
-        obj_in=None,
+        obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
         user_id=str(test_user.id),
         audio_file_id=str(test_audio_file.id),
-        stored_filename=test_audio_file.stored_filename,
     )
 
     # Get the request via API

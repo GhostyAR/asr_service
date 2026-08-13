@@ -80,7 +80,6 @@ def test_transcription_request_schemas():
         status="pending",
         created_at=datetime.now(),
         updated_at=datetime.now(),
-        stored_filename="test.mp3"
     )
     assert read_data.id is not None
     assert read_data.status == "pending"
@@ -107,7 +106,6 @@ async def test_transcription_request_repo_create():
         obj_in=create_data,
         user_id=user_id_val,
         audio_file_id=audio_file_id_val,
-        stored_filename="test.mp3",
     )
 
     # Check that the add method was called with a TranscriptionRequest instance
@@ -117,7 +115,6 @@ async def test_transcription_request_repo_create():
     assert isinstance(added_object, TranscriptionRequest)
     assert added_object.user_id == user_id_val
     assert added_object.audio_file_id == audio_file_id_val
-    assert added_object.stored_filename == "test.mp3"
 
     # Check that commit and refresh were called
     mock_session.commit.assert_awaited_once()
