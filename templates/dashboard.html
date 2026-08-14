@@ -303,13 +303,14 @@
       tbody.innerHTML = '<tr><td colspan="4" class="text-muted text-center">No files uploaded yet.</td></tr>';
     } else {
       tbody.innerHTML = data.items.map(function(file) {
-        return '<tr>'
+        return '<tr id="file-row-' + file.id + '">'
           + '<td>' + file.filename + '</td>'
           + '<td>' + formatDate(file.uploaded_at) + '</td>'
           + '<td>' + formatFileSize(file.file_size) + '</td>'
           + '<td>'
-          + '<a href="' + apiBase + '/uploads/files/' + file.id + '/download" class="btn btn-outline-primary btn-sm" target="_blank">Download</a>'
           + '<button class="btn btn-outline-secondary btn-sm" onclick="openAudioModal(\'' + file.id + '\')">Play</button>'
+          + '<button class="btn btn-outline-success btn-sm" onclick="submitTranscriptionRequest(\'' + file.id + '\')">Submit Transcription</button>'
+          + '<a href="' + apiBase + '/uploads/files/' + file.id + '/download" class="btn btn-outline-primary btn-sm" target="_blank">Download</a>'
           + '</td>'
           + '</tr>';
       }).join('');
@@ -317,6 +318,52 @@
     renderPagination('file-pagination', data.page, data.pages, function(p) {
       loadFiles(fileState.search, p, fileState.size);
     });
+  }
+
+  // === Transcription Submission (file rows) ===
+
+  function submitTranscriptionRequest(fileId) {
+    const row = document.getElementById('file-row-' + fileId);
+    const submitBtn = row ? row.querySelector('button[onclick*="submitTranscriptionRequest"]') : null;
+    const originalHtml = submitBtn ? submitBtn.innerHTML : '';
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span> Submitting...';
+    }
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', apiBase + '/requests/');
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    if (token) xhr.setRequestHeader('Authorization', 'Bearer ' + token);
+
+    xhr.onload = function() {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalHtml;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        showToast('Transcription request submitted successfully!', 'success');
+        loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
+      } else {
+        let errorMsg = 'Failed to submit transcription request';
+        try {
+          const errorData = JSON.parse(xhr.responseText);
+          errorMsg = errorData.detail || errorMsg;
+        } catch (e) { /* keep default */ }
+        showToast('Error: ' + errorMsg, 'danger');
+      }
+    };
+
+    xhr.onerror = function() {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalHtml;
+      }
+      showToast('Network error submitting transcription request', 'danger');
+    };
+
+    xhr.send(JSON.stringify({ audio_file_id: fileId }));
   }
 
   // === Request Table ===

@@ -44,6 +44,28 @@ async def test_logout_route_redirects_to_login():
 
 
 @pytest.mark.asyncio
+async def test_dashboard_without_auth_redirects_to_login():
+    """Test that /dashboard without auth redirects to /login (303) instead of JSON 401."""
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        response = await ac.get("/dashboard", follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+@pytest.mark.asyncio
+async def test_dashboard_with_invalid_token_redirects_to_login():
+    """Test that /dashboard with an invalid token redirects to /login (303)."""
+    async with AsyncClient(app=app, base_url="http://test") as ac:
+        response = await ac.get(
+            "/dashboard",
+            headers={"Authorization": "Bearer invalidtoken123"},
+            follow_redirects=False,
+        )
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login"
+
+
+@pytest.mark.asyncio
 async def test_login_page_has_navigation():
     """Test that login page navigates to register via window.location.href."""
     async with AsyncClient(app=app, base_url="http://test") as ac:
@@ -97,7 +119,8 @@ async def test_dashboard_includes_js_functions(client, test_user, test_audio_fil
     assert response.status_code == 200
     for fn_name in ["loadFiles", "loadRequests", "renderFileTable", "renderRequestTable",
                     "openAudioModal", "closeAudioModal", "retryRequest", "viewTranscript",
-                    "exportTxt", "showToast", "renderPagination", "updatePolling"]:
+                    "exportTxt", "showToast", "renderPagination", "updatePolling",
+                    "submitTranscriptionRequest"]:
         assert fn_name in response.text, f"Missing JS function: {fn_name}"
 
 
@@ -136,6 +159,23 @@ async def test_dashboard_download_link_not_disabled(client, test_user, test_audi
     assert response.status_code == 200
     # The old disabled link should not be present
     assert 'class="btn btn-outline-secondary btn-sm disabled"' not in response.text
+
+
+@pytest.mark.asyncio
+async def test_dashboard_has_submit_transcription_button(client, test_user, test_audio_file):
+    """Test that the dashboard includes a Submit Transcription button in file rows."""
+    login_response = await client.post(
+        "/api/v1/auth/login",
+        data={"username": test_user.email, "password": "testpassword"}
+    )
+    token = login_response.json()["access_token"]
+    response = await client.get(
+        "/dashboard",
+        headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 200
+    assert "Submit Transcription" in response.text
+    assert "submitTranscriptionRequest" in response.text
 
 
 @pytest.mark.asyncio

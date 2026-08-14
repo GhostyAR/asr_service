@@ -77,12 +77,22 @@ Explicitly out of scope unless the internship spec is updated to require it: rat
 - Integration tests: API endpoints via `httpx.AsyncClient`.
 - Cover: auth flow, file upload, ASR integration (mock the external ASR call), status transitions.
 - Target >80% coverage on `app/services/` and `app/db/`.
+- **Never run pytest on the local machine.** Python dependencies cannot be resolved locally — the project has native/OS-level deps that only exist inside the Docker image.
+- Always run tests inside the project's Docker container, e.g.:
+  docker compose exec <service_name> pytest
+  (or `docker compose run --rm <service_name> pytest` if the container isn't already up)
+- **After running the test suite, restart the container before doing anything else.**
+  The test suite drops all database tables as part of its logic tests, so the database
+  is left empty/broken after a pytest run.
+  Do this before trying to inspect data, run the app manually, or continue development —
+  otherwise you'll be looking at an empty/broken database and may misdiagnose it as a bug.
 
 ## Docker
 
 - `Dockerfile` for the backend service.
 - `docker-compose.yml`: backend + Postgres, named volume for Postgres data, healthchecks on both services, restart policy `unless-stopped`.
 - All config through `.env` (provide `.env.example` committed to the repo).
+- **Subagent worktrees:** Before starting a new Docker stack, check if the main stack is already running (`docker compose ps` / `docker ps`). The worktree directory is a subdirectory of the repo root, and the main compose stack bind-mounts the repo root — so code changes made in a worktree are visible inside the already-running container. Use `docker compose exec <service_name> <cmd>` to run commands against it directly. Only start a separate stack if no stack is running, and use a unique `COMPOSE_PROJECT_NAME` to avoid container-name collisions (the compose file uses hardcoded `container_name` values like `asr_app`).
 
 ## Definition of Done (per milestone)
 

@@ -1,3 +1,5 @@
+from typing import Optional
+
 from fastapi import FastAPI, Request, Depends
 from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -6,7 +8,7 @@ from app.core.config import settings
 from app.db.session import engine
 from app.db.base import Base
 from app.api.v1.api import api_router
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user_for_template
 from app.schemas.user import UserRead
 
 app = FastAPI(
@@ -14,6 +16,9 @@ app = FastAPI(
     description="A web-based system for managing speech-to-text requests.",
     version="0.1.0",
 )
+
+# Mount static files
+app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Set up Jinja2 templates
 templates = Jinja2Templates(directory="templates")
@@ -64,9 +69,15 @@ async def health_check():
 @app.get("/dashboard", tags=["dashboard"])
 async def dashboard(
     request: Request,
-    current_user: UserRead = Depends(get_current_user)
+    current_user: Optional[UserRead] = Depends(get_current_user_for_template)
 ):
-    """Render the dashboard page."""
+    """Render the dashboard page.
+
+    Requires authentication; redirects to ``/login`` with 303 when no valid
+    token is present instead of returning a JSON 401 error.
+    """
+    if current_user is None:
+        return RedirectResponse(url="/login", status_code=303)
     return templates.TemplateResponse(
         "dashboard.html",
         {"request": request, "current_user": current_user}
