@@ -3,14 +3,16 @@
 {% block title %}ASR Service{% endblock %}
 
 {% block content %}
-<div class="text-center py-5">
-    <h1 class="display-4">ASR Service</h1>
-    <p class="lead">A web-based system for managing speech-to-text requests.</p>
-    {% if not current_user %}
-    <div class="mt-4">
-        <a href="/login" class="btn btn-primary btn-lg me-2">Login</a>
-        <a href="/register" class="btn btn-outline-primary btn-lg">Register</a>
+<!-- Full-width hero section with Sonic Precision styling -->
+<section class="sp-hero">
+    <div class="sp-hero-container">
+        <h1 class="sp-hero-title">Sonic Precision</h1>
+        <p class="sp-hero-subtitle">Upload audio files, submit transcription requests, and watch the waveform transform speech into text with real-time status tracking.</p>
+        {% if not current_user %}
+        <a href="/login" class="btn-hero" style="background: var(--sp-resonance); color: var(--sp-paper); text-decoration: none; display: inline-block;">
+            Get Started
+        </a>
+        {% endif %}
     </div>
-    {% endif %}
-</div>
+</section>
 {% endblock %}
