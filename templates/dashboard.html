@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - ASR Service{% endblock %}
+
+{% block content %}
+<!-- ===== UPLOAD COMMAND RAIL (full-width) ===== -->
+<section class="sp-upload-rail">
+  <div class="sp-upload-container">
+    <div class="sp-upload-shell" id="upload-zone">
+      <div class="sp-upload-texture" id="upload-texture-bars"></div>
+      <div class="sp-upload-content" style="position: relative; z-index: 1;">
+        <div class="sp-upload-icon">🎙️</div>
+        <div class="sp-upload-text">Drag & drop your audio file here, or click to select</div>
+        <div class="sp-upload-hint">Supports: MP3, WAV, M4A, OGG, FLAC (max 25MB)</div>
+        <div class="sp-upload-progress">
+          <div class="sp-progress-track">
+            <div class="sp-progress-fill" id="upload-progress-bar" style="width: 0%;">
+              <span></span>
+            </div>
+          </div>
+          <div class="sp-progress-text" id="progress-percent"></div>
+        </div>
+        <div id="upload-result"></div>
+        <input type="file" id="file-input" accept=".mp3,.wav,.m4a,.ogg,.flac" style="display: none;">
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MY FILES SECTION ===== -->
+<section>
+  <div class="sp-section-header">
+    <div class="sp-section-header-container">
+      <h2 class="sp-section-title"><span class="icon">📁</span> My Files</h2>
+    </div>
+  </div>
+
+  <div class="sp-table-controls">
+    <div class="sp-table-controls-container">
+      <input type="text" id="search-files" class="form-control" style="max-width: 280px;" placeholder="Search files by filename...">
+      <button id="apply-file-search" class="sp-btn-ghost">Apply</button>
+    </div>
+  </div>
+
+  <div class="sp-table-section">
+    <div class="sp-table-section-container">
+      <table class="sp-data-table" id="file-table">
+        <thead>
+          <tr><th>Filename</th><th>Uploaded</th><th>Size</th><th>Actions</th></tr>
+        </thead>
+        <tbody id="file-table-body"></tbody>
+      </table>
+      <nav id="file-pagination" class="sp-pagination-container"></nav>
+    </div>
+  </div>
+</section>
+
+<!-- ===== MY REQUESTS SECTION ===== -->
+<section>
+  <div class="sp-section-header">
+    <div class="sp-section-header-container">
+      <h2 class="sp-section-title"><span class="icon">📝</span> My Requests</h2>
+    </div>
+  </div>
+
+  <div class="sp-table-controls">
+    <div class="sp-table-controls-container">
+      <input type="text" id="search-transcription" class="form-control" style="max-width: 280px;" placeholder="Search by filename or transcription...">
+      <select id="filter-status" class="form-select" style="max-width: 160px;">
+        <option value="">All Statuses</option>
+        <option value="pending">Pending</option>
+        <option value="processing">Processing</option>
+        <option value="completed">Completed</option>
+        <option value="failed">Failed</option>
+      </select>
+      <button id="apply-filters" class="sp-btn-ghost">Apply</button>
+      <button id="reset-filters" class="sp-btn-ghost">Reset</button>
+    </div>
+  </div>
+
+  <div class="sp-table-section">
+    <div class="sp-table-section-container">
+      <table class="sp-data-table" id="request-table">
+        <thead>
+          <tr>
+            <th style="width: 12%;">Status</th>
+            <th style="width: 20%;">File</th>
+            <th style="width: 16%;">Requested</th>
+            <th style="width: 32%;">Result</th>
+            <th style="width: 20%;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="request-table-body"></tbody>
+      </table>
+      <nav id="request-pagination" class="sp-pagination-container"></nav>
+    </div>
+  </div>
+</section>
+
+<!-- ===== AUDIO PLAYBACK MODAL (Dark Studio Shell) ===== -->
+<div class="modal fade" id="audioModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content sp-modal-studio">
+      <div class="sp-modal-studio-header">
+        <h5 class="sp-modal-title">Audio Player</h5>
+        <button type="button" class="sp-modal-close" data-bs-dismiss="modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body sp-modal-body-studio">
+        <div id="audio-waveform" class="sp-waveform-large"></div>
+        <div id="audio-error" class="sp-text-danger mt-2" style="display:none;"></div>
+        <div class="sp-waveform-caption" id="audio-caption">Click Play to begin</div>
+      </div>
+      <div class="modal-footer sp-modal-footer-studio">
+        <div class="sp-player-controls">
+          <button id="audio-play-pause" class="sp-btn-play-large">▶</button>
+          <span id="audio-time" class="sp-time-display">0:00 / 0:00</span>
+          <button type="button" class="sp-btn-secondary-control">🔊</button>
+        </div>
+        <button type="button" class="sp-btn-ghost sp-btn-secondary" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== TRANSCRIPT MODAL ===== -->
+<div class="modal fade" id="transcriptModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content sp-transcript-modal-content">
+      <div class="modal-header sp-transcript-header">
+        <h5 class="sp-modal-title" style="color: var(--sp-charcoal);">Transcript</h5>
+        <button type="button" class="sp-modal-close" data-bs-dismiss="modal" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <textarea id="transcript-text" class="sp-transcript-textarea" rows="10" readonly></textarea>
+      </div>
+      <div class="modal-footer sp-transcript-footer">
+        <button id="transcript-export" class="sp-btn-ghost sp-btn-ghost-primary">↓ Export TXT</button>
+        <button type="button" class="sp-btn-ghost" data-bs-dismiss="modal">Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/dashboard.js" type="module"></script>
+{% endblock %}
