@@ -24,6 +24,7 @@ share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
+CLAUDE.md
 
 # PyInstaller
 #  Usually these files are written by a python script from a template
@@ -141,3 +142,6 @@ alembic/database.txt
 *.bak
 *.swp
 *~
+
+#gitignore
+.gitignore
