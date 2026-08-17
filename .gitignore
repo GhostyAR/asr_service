@@ -134,6 +134,9 @@ logs/
 # Uploads
 uploads/
 
+# Alembic
+alembic/database.txt
+
 # Misc
 *.bak
 *.swp

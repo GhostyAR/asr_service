@@ -1,22 +1,37 @@
+"""
+Pydantic schemas for transcription request lifecycle.
+"""
 from pydantic import BaseModel, ConfigDict, UUID4, computed_field, Field
 from typing import Optional, Any
 from datetime import datetime
 
 
 class TranscriptionRequestCreate(BaseModel):
-    audio_file_id: UUID4
+    """Schema for creating a transcription request."""
+    audio_file_id: UUID4 = Field(
+        ..., description="ID of the audio file to transcribe."
+    )
 
 
 class TranscriptionRequestRead(BaseModel):
-    id: UUID4
-    user_id: UUID4
-    audio_file_id: UUID4
-    status: str  # In practice would use Literal but keeping simple for now
-    created_at: datetime
-    updated_at: datetime
-    completed_at: Optional[datetime] = None
-    result_text: Optional[str] = None
-    error_message: Optional[str] = None
+    """Schema for reading transcription request data (response model)."""
+    id: UUID4 = Field(..., description="Unique identifier for the transcription request.")
+    user_id: UUID4 = Field(..., description="ID of the user who submitted the request.")
+    audio_file_id: UUID4 = Field(..., description="ID of the associated audio file.")
+    status: str = Field(
+        ..., description="Current status: pending, processing, completed, or failed."
+    )
+    created_at: datetime = Field(..., description="Timestamp of request creation.")
+    updated_at: datetime = Field(..., description="Timestamp of last status update.")
+    completed_at: Optional[datetime] = Field(
+        default=None, description="Timestamp when processing completed (or failed)."
+    )
+    result_text: Optional[str] = Field(
+        default=None, description="Transcribed text, available when status is 'completed'."
+    )
+    error_message: Optional[str] = Field(
+        default=None, description="Error message, available when status is 'failed'."
+    )
 
     # The audio_file relationship (with its blob) is populated via from_attributes
     # but excluded from the serialized response. The stored_filename computed

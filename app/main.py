@@ -1,15 +1,19 @@
+import logging
 from typing import Optional
 
-from fastapi import FastAPI, Request, Depends
-from fastapi.responses import RedirectResponse, HTMLResponse
+from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi.responses import RedirectResponse, HTMLResponse, JSONResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
+from app.core.logging import configure_logging
 from app.db.session import engine
 from app.db.base import Base
 from app.api.v1.api import api_router
 from app.api.deps import get_current_user_for_template
 from app.schemas.user import UserRead
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="ASR Service Management System",
@@ -29,9 +33,46 @@ templates.env.globals["get_flashed_messages"] = lambda: []
 
 @app.on_event("startup")
 async def on_startup():
+    """Configure logging and create tables on startup."""
+    configure_logging(debug=settings.DEBUG)
     # Create tables if they don't exist (for dev; in prod use Alembic)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """Return JSON error responses for HTTPException.
+
+    Args:
+        request: The incoming request.
+        exc: The HTTPException that was raised.
+
+    Returns:
+        A JSON response with a ``detail`` field.
+    """
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+    )
+
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    """Log unhandled exceptions and return a generic 500 response.
+
+    Args:
+        request: The incoming request.
+        exc: The unhandled exception.
+
+    Returns:
+        A JSON response with a generic ``detail`` field.
+    """
+    logger.error(f"Unhandled exception: {exc}", exc_info=True)
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Internal server error"},
+    )
 
 
 @app.get("/", tags=["root"])

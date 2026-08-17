@@ -1,3 +1,6 @@
+"""
+Pydantic schemas for user authentication and representation.
+"""
 from datetime import datetime
 from typing import Optional
 
@@ -5,17 +8,25 @@ from pydantic import BaseModel, EmailStr, Field, UUID4
 
 
 class UserBase(BaseModel):
-    email: EmailStr
+    """Base schema for user data."""
+    email: EmailStr = Field(
+        ..., description="The user's email address, used for login."
+    )
 
 
 class UserCreate(UserBase):
-    password: str = Field(..., min_length=8)
+    """Schema for creating a new user (registration request)."""
+    password: str = Field(
+        ..., min_length=8,
+        description="The user's password (minimum 8 characters)."
+    )
 
 
 class UserRead(UserBase):
-    id: UUID4
-    is_active: bool
-    created_at: datetime
+    """Schema for reading user data (response model)."""
+    id: UUID4 = Field(..., description="Unique identifier for the user.")
+    is_active: bool = Field(..., description="Whether the user account is active.")
+    created_at: datetime = Field(..., description="Timestamp of account creation.")
 
     @property
     def is_authenticated(self) -> bool:
@@ -27,8 +38,13 @@ class UserRead(UserBase):
 
 
 class Token(BaseModel):
-    access_token: str
-    token_type: str
+    """Schema for authentication token response."""
+    access_token: str = Field(
+        ..., description="JWT access token for authenticated requests."
+    )
+    token_type: str = Field(
+        ..., description="Token type (typically 'bearer')."
+    )
 
     class Config:
         from_attributes = True
