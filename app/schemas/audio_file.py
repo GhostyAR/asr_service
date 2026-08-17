@@ -22,26 +22,34 @@ class AudioFileRead(BaseModel):
 
     @computed_field  # type: ignore[misc]
     @property
-    def stored_filename(self) -> str:
+    def stored_filename(self) -> Optional[str]:
         """From AudioBlob via the blob relationship."""
+        if self.blob is None:
+            return None
         return self.blob.stored_filename
 
     @computed_field
     @property
-    def file_path(self) -> str:
+    def file_path(self) -> Optional[str]:
         """From AudioBlob via the blob relationship."""
+        if self.blob is None:
+            return None
         return self.blob.file_path
 
     @computed_field
     @property
-    def file_size(self) -> int:
+    def file_size(self) -> Optional[int]:
         """From AudioBlob via the blob relationship."""
+        if self.blob is None:
+            return None
         return self.blob.file_size
 
     @computed_field
     @property
-    def mime_type(self) -> str:
+    def mime_type(self) -> Optional[str]:
         """From AudioBlob via the blob relationship."""
+        if self.blob is None:
+            return None
         return self.blob.mime_type
 
     @computed_field

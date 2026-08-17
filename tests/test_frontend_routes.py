@@ -35,12 +35,13 @@ async def test_register_route_returns_200():
 
 
 @pytest.mark.asyncio
-async def test_logout_route_redirects_to_login():
-    """Test that logout redirects to the login page."""
+async def test_logout_route_clears_auth_and_redirects_to_login():
+    """Test that logout clears the auth cookie and localStorage, then redirects to login."""
     async with AsyncClient(app=app, base_url="http://test") as ac:
         response = await ac.get("/logout", follow_redirects=False)
-    assert response.status_code == 303
-    assert response.headers["location"] == "/login"
+    assert response.status_code == 200
+    assert "/login" in response.text
+    assert "localStorage.removeItem" in response.text
 
 
 @pytest.mark.asyncio

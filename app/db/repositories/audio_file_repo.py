@@ -14,10 +14,14 @@ class AudioFileRepository:
         self.db = db
 
     async def get(self, id: str) -> Optional[AudioFile]:
+        try:
+            id_uuid = uuid.UUID(str(id))
+        except (ValueError, AttributeError, TypeError):
+            return None
         result = await self.db.execute(
             select(AudioFile)
             .options(joinedload(AudioFile.blob))
-            .where(AudioFile.id == id)
+            .where(AudioFile.id == id_uuid)
         )
         return result.scalar_one_or_none()
 

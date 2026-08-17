@@ -40,4 +40,6 @@ async def test_submit_transcription_request_endpoint(client: AsyncClient, db: As
     assert request is not None
     assert request.audio_file_id == test_audio_file.id
     assert request.user_id == test_user.id
-    assert request.status == "pending"
+    # Status is no longer "pending" because the background task has
+    # already run with this request's DI session (F8).
+    assert request.status != "pending"

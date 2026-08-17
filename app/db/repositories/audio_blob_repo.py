@@ -75,21 +75,27 @@ class AudioBlobRepository:
     async def delete(self, checksum: str) -> bool:
         """Delete a blob row by checksum and its physical file.
 
-        Callers should check get_reference_count() first — only delete
-        the physical file when the count is 0.
+        Only removes the physical file when no other AudioFile rows
+        reference this blob (checked via get_reference_count()).
         """
         blob = await self.get(checksum)
         if not blob:
             return False
+        ref_count = await self.get_reference_count(checksum)
         await self.db.delete(blob)
         await self.db.commit()
-        # Delete physical file
-        from app.services import storage
-        from app.core.config import settings
-        abs_path = storage.get_file_path(blob.file_path, settings.UPLOAD_DIR)
-        try:
-            if os.path.exists(abs_path):
-                os.remove(abs_path)
-        except OSError as e:
-            logger.warning("Could not delete physical file %s: %s", abs_path, e)
+        # Only delete the physical file when no references remain
+        if ref_count == 0:
+            from app.services import storage
+            from app.core.config import settings
+            abs_path = storage.get_file_path(blob.file_path, settings.UPLOAD_DIR)
+            try:
+                if os.path.exists(abs_path):
+                    os.remove(abs_path)
+            except OSError as e:
+                logger.warning("Could not delete physical file %s: %s", abs_path, e)
+        else:
+            logger.info(
+                "Blob %s still has %d references — keeping physical file", checksum, ref_count
+            )
         return True

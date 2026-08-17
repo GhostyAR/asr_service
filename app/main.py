@@ -1,7 +1,7 @@
 from typing import Optional
 
 from fastapi import FastAPI, Request, Depends
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, HTMLResponse
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from app.core.config import settings
@@ -54,8 +54,10 @@ async def register_page(request: Request):
 
 @app.get("/logout", tags=["auth"])
 async def logout(request: Request):
-    """Log out the current user by clearing the auth cookie, then redirect."""
-    response = RedirectResponse(url="/login", status_code=303)
+    """Log out the current user by clearing the auth cookie and localStorage, then redirect."""
+    response = HTMLResponse(
+        content="<script>localStorage.removeItem('access_token'); window.location.href='/login';</script>"
+    )
     response.delete_cookie(key="access_token", httponly=True, samesite="lax")
     return response
 
@@ -84,5 +86,4 @@ async def dashboard(
     )
 
 
-app.mount("/static", StaticFiles(directory="static"), name="static")
 app.include_router(api_router, prefix="/api/v1")

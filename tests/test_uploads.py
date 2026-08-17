@@ -258,8 +258,6 @@ async def test_upload_valid_file(client):
     assert "sha256_checksum" in data
     assert data["uploaded_at"] is not None
 
-    # Verify the file_path includes the user ID (we need to get the user ID from the token or from the database)
-    # For simplicity, we just check that it's not empty and contains a slash (indicating subdirectory)
-    assert "/" in data["file_path"]
-    # Verify the file_path includes a slash (indicating subdirectory with user ID)
-    assert "/" in data["file_path"]
+    # file_path is content-addressable (checksum + extension, no per-user subdir)
+    assert data["file_path"]
+    assert data["file_path"].endswith(".mp3")

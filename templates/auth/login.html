@@ -40,6 +40,7 @@ document.getElementById('loginForm').addEventListener('submit', function(e) {
 
     fetch('/api/v1/auth/login', {
         method: 'POST',
+        credentials: 'include',
         headers: {
             'Content-Type': 'application/x-www-form-urlencoded',
         },
@@ -57,10 +58,9 @@ document.getElementById('loginForm').addEventListener('submit', function(e) {
         return response.json();
     })
     .then(data => {
-        // Token is set as httpOnly cookie by the server (response.set_cookie)
-        // Also store in localStorage as a fallback for XHR Authorization headers
-        localStorage.setItem('access_token', data.access_token);
-        // Redirect to dashboard — the browser sends the cookie automatically
+        // Token is set as httpOnly cookie by the server (response.set_cookie).
+        // The browser sends the cookie automatically with same-origin XHR.
+        // Redirect to dashboard
         window.location.href = '/dashboard';
     })
     .catch(error => {

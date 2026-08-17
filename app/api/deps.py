@@ -11,7 +11,7 @@ from app.db.repositories.user_repo import UserRepository
 from app.db.session import get_async_db
 from app.schemas.user import UserRead
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="auth/login", auto_error=False)
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
 
 def get_token_from_request(request: Request) -> Optional[str]:

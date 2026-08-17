@@ -12,7 +12,7 @@ from app.db.repositories.audio_blob_repo import AudioBlobRepository
 import os
 
 from app.schemas.audio_file import AudioFileCreate, AudioFileRead
-from app.services.storage import save_upload_file, validate_upload, get_file_path
+from app.services.storage import save_upload_file, validate_upload, get_file_path, FileSizeExceeded
 
 router = APIRouter()
 
@@ -37,18 +37,6 @@ async def upload_file(
     Validates file size (25 MB limit), MIME type, and extension.
     Stores the file on disk and saves metadata in the database.
     """
-    # Validate file size (25 MB limit)
-    MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB in bytes
-    contents = await file.read()
-    file_size = len(contents)
-    if file_size > MAX_FILE_SIZE:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"File size exceeds the limit of {MAX_FILE_SIZE // (1024*1024)} MB",
-        )
-    # Reset file pointer for later use
-    await file.seek(0)
-
     # Validate MIME type and extension
     if not validate_upload(file.filename, file.content_type):
         raise HTTPException(
@@ -56,8 +44,17 @@ async def upload_file(
             detail="Invalid file type. Only audio files (mp3, wav, m4a, ogg, flac) are allowed.",
         )
 
-    # Save file to disk and compute checksum
-    upload_result = save_upload_file(file, str(current_user.id), settings.UPLOAD_DIR)
+    # Save file to disk with content-addressable dedup and streaming size check
+    MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB in bytes
+    try:
+        upload_result = save_upload_file(
+            file, str(current_user.id), settings.UPLOAD_DIR, max_size=MAX_FILE_SIZE
+        )
+    except FileSizeExceeded as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e),
+        )
 
     # Get or create the blob (handles cross-user dedup)
     blob_repo = AudioBlobRepository(db)

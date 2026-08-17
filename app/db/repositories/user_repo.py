@@ -1,3 +1,4 @@
+import uuid
 from typing import Optional, List
 
 from sqlalchemy import select
@@ -12,7 +13,11 @@ class UserRepository:
         self.db = db
 
     async def get(self, id: str) -> Optional[User]:
-        result = await self.db.execute(select(User).where(User.id == id))
+        try:
+            id_uuid = uuid.UUID(str(id))
+        except (ValueError, AttributeError, TypeError):
+            return None
+        result = await self.db.execute(select(User).where(User.id == id_uuid))
         return result.scalar_one_or_none()
 
     async def get_by_email(self, email: str) -> Optional[User]:

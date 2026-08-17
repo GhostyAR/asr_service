@@ -93,10 +93,14 @@ class TranscriptionRequestRepository:
         return result.scalar_one_or_none()
 
     async def get_by_audio_file(self, audio_file_id: str) -> List[TranscriptionRequest]:
+        try:
+            audio_file_id_uuid = uuid.UUID(str(audio_file_id))
+        except (ValueError, AttributeError, TypeError):
+            return []
         result = await self.db.execute(
             select(TranscriptionRequest)
             .options(selectinload(TranscriptionRequest.audio_file).selectinload(AudioFile.blob))
-            .where(TranscriptionRequest.audio_file_id == audio_file_id)
+            .where(TranscriptionRequest.audio_file_id == audio_file_id_uuid)
         )
         return result.scalars().all()
 

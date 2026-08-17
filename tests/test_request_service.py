@@ -85,6 +85,7 @@ async def test_submit_transcription_request():
         args, kwargs = background_tasks.add_task.call_args
         # The first argument is the function
         assert args[0].__name__ == "_process_transcription_request"
+        assert kwargs["session"] is session          # session injected, not AsyncSessionLocal()
         assert kwargs["request_id"] == str(fixed_request_id)  # request_id
         assert kwargs["user_id"] == str(fixed_user_id)     # user_id
         assert kwargs["audio_file_id"] == str(fixed_audio_file_id)  # audio_file_id

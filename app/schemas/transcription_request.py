@@ -27,6 +27,8 @@ class TranscriptionRequestRead(BaseModel):
 
     @computed_field  # type: ignore[misc]
     @property
-    def stored_filename(self) -> str:
+    def stored_filename(self) -> Optional[str]:
         """Sourced from audio_file.blob.stored_filename instead of a denormalized column."""
+        if self.audio_file is None or self.audio_file.blob is None:
+            return None
         return self.audio_file.blob.stored_filename

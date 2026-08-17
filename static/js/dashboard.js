@@ -141,6 +141,7 @@ function uploadFile(file) {
   formData.append('file', file);
 
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('POST', `${API_BASE}/uploads/upload`, true);
   const headers = authHeaders();
   if (headers['Authorization']) {
@@ -226,6 +227,7 @@ function loadFiles(search, page, size) {
   params.set('size', size);
 
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('GET', `${API_BASE}/uploads/files?${params.toString()}`, true);
   const headers = authHeaders();
   if (headers['Authorization']) {
@@ -289,6 +291,7 @@ function submitTranscriptionRequest(fileId) {
   }
 
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('POST', `${API_BASE}/requests/`);
   xhr.setRequestHeader('Content-Type', 'application/json');
   const headers = authHeaders();
@@ -345,6 +348,7 @@ function loadRequests(search, status, page, size) {
   params.set('size', size);
 
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('GET', `${API_BASE}/requests/?${params.toString()}`, true);
   const headers = authHeaders();
   if (headers['Authorization']) {
@@ -535,6 +539,7 @@ function openAudioModal(fileId) {
 
   // Fetch audio as blob with auth header
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('GET', `${API_BASE}/uploads/files/${fileId}/download`);
   const headers = authHeaders();
   if (headers['Authorization']) {
@@ -649,6 +654,7 @@ function retryRequest(requestId) {
   }
 
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('POST', `${API_BASE}/requests/${requestId}/retry`);
   const headers = authHeaders();
   if (headers['Authorization']) {
@@ -691,6 +697,7 @@ let transcriptModalInstance = null;
 
 function viewTranscript(requestId) {
   const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
   xhr.open('GET', `${API_BASE}/requests/${requestId}`);
   const headers = authHeaders();
   if (headers['Authorization']) {

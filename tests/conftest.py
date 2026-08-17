@@ -23,7 +23,7 @@ else:
     os.environ.setdefault("SECRET_KEY", "test-secret-key-for-testing")
     os.environ.setdefault("ALGORITHM", "HS256")
     os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
-    os.environ.setdefault("ASR_SERVICE_URL", "http://localhost:8000/transcribe")
+    os.environ.setdefault("ASR_SERVICE_URL", "http://localhost:8000")
     os.environ.setdefault("DEBUG", "True")
 
 # Test database URL - use PostgreSQL for testing to match production
