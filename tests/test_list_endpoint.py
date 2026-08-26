@@ -62,7 +62,7 @@ async def client(async_session):
 
 
 @pytest.mark.asyncio
-async def test_list_user_files(client):
+async def test_list_user_files(client, fake_object_store):
     """Test that the list endpoint returns only the current user's files."""
     # Create two users
     # User 1

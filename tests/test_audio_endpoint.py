@@ -13,8 +13,9 @@ from app.schemas.audio_file import AudioFileCreate
 
 
 @pytest.mark.asyncio
-async def test_audio_download_endpoint(client: AsyncClient, db: AsyncSession, test_user: User, test_audio_file: AudioFile):
+async def test_audio_download_endpoint(client: AsyncClient, db: AsyncSession, test_user: User, test_audio_file: AudioFile, fake_object_store):
     """Test that the download endpoint returns the file with correct content type."""
+    fake_object_store.objects[test_audio_file.blob.file_path] = b"fake audio"
     # Login
     login_response = await client.post(
         "/api/v1/auth/login",

@@ -25,6 +25,11 @@ else:
     os.environ.setdefault("ACCESS_TOKEN_EXPIRE_MINUTES", "30")
     os.environ.setdefault("ASR_SERVICE_URL", "http://localhost:8000")
     os.environ.setdefault("DEBUG", "True")
+    os.environ.setdefault("S3_ENDPOINT", "http://localhost:9000")
+    os.environ.setdefault("S3_ACCESS_KEY", "test-access-key")
+    os.environ.setdefault("S3_SECRET_KEY", "test-secret-key")
+    os.environ.setdefault("S3_BUCKET", "test-bucket")
+    os.environ.setdefault("STAGING_DIR", "./staging_test")
 
 # Test database URL - use PostgreSQL for testing to match production
 # Can be overridden by TEST_DATABASE_URL environment variable
@@ -68,6 +73,15 @@ async def async_session(async_engine):
 async def db(async_session):
     """Provide a database session for tests (alias for async_session)."""
     yield async_session
+
+@pytest.fixture
+def fake_object_store(monkeypatch):
+    """Route storage calls through FakeObjectStore (no real MinIO)."""
+    from app.services import storage
+    from tests.fake_object_store import FakeObjectStore
+    fake = FakeObjectStore()
+    monkeypatch.setattr(storage, "_client", fake)
+    yield fake
 
 @pytest_asyncio.fixture
 async def client(async_session):

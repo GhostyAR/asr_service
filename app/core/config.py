@@ -20,8 +20,14 @@ class Settings(BaseSettings):
     ASR_TIMEOUT_SECONDS: float = Field(30.0, env="ASR_TIMEOUT_SECONDS")
 
     # Application
-    UPLOAD_DIR: str = Field("./uploads", env="UPLOAD_DIR")
     DEBUG: bool = Field(False, env="DEBUG")
+
+    # Object storage (MinIO, S3-compatible)
+    S3_ENDPOINT: str = Field("http://localhost:9000", env="S3_ENDPOINT")
+    S3_ACCESS_KEY: str = Field("minioadmin", env="S3_ACCESS_KEY")
+    S3_SECRET_KEY: str = Field("minioadmin", env="S3_SECRET_KEY")
+    S3_BUCKET: str = Field("asr-audio", env="S3_BUCKET")
+    STAGING_DIR: str = Field("./staging", env="STAGING_DIR")
 
     class Config:
         env_file = ".env"

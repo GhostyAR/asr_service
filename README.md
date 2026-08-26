@@ -94,7 +94,6 @@ See `.env.example` for all required variables. Key settings:
 | `ALGORITHM` | JWT algorithm | HS256 |
 | `ASR_SERVICE_URL` | ASR service base URL | - |
 | `ASR_TIMEOUT_SECONDS` | ASR request timeout | 30.0 |
-| `UPLOAD_DIR` | Upload directory path | ./uploads |
 | `DEBUG` | Enable debug mode | True |
 
 ## Logging

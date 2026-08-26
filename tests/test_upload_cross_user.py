@@ -67,7 +67,7 @@ async def client(async_session):
 
 
 @pytest.mark.asyncio
-async def test_cross_user_blob_dedup(client: AsyncClient, async_session: AsyncSession):
+async def test_cross_user_blob_dedup(client: AsyncClient, async_session: AsyncSession, fake_object_store):
     """Two users uploading identical content create one blob, two file records."""
     # Register and login user1
     user1_email = "alice@example.com"

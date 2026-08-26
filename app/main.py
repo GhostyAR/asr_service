@@ -12,6 +12,7 @@ from app.db.base import Base
 from app.api.v1.api import api_router
 from app.api.deps import get_current_user_for_template
 from app.schemas.user import UserRead
+from app.services import storage
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +34,14 @@ templates.env.globals["get_flashed_messages"] = lambda: []
 
 @app.on_event("startup")
 async def on_startup():
-    """Configure logging and create tables on startup."""
+    """Configure logging, create tables, sweep stale staging files."""
     configure_logging(debug=settings.DEBUG)
     # Create tables if they don't exist (for dev; in prod use Alembic)
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    # Remove temp files orphaned by hard kills (SIGKILL/OOM) — safe at startup
+    # because nothing is in flight yet.
+    storage.sweep_staging_dir()
 
 
 @app.exception_handler(HTTPException)

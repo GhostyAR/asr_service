@@ -2,10 +2,70 @@ import os
 import logging
 import tempfile
 import hashlib
-from typing import Tuple, Optional
+from typing import Tuple, Optional, AsyncIterator
+from contextlib import asynccontextmanager, suppress
+
+import aiofiles
+import obstore
+from obstore.store import S3Store
+
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+
+_client: Optional["_ObjectStoreClient"] = None
+
+
+class _ObjectStoreClient:
+    """Thin async wrapper over obstore. The only object-storage-aware code."""
+
+    def __init__(self, store: "S3Store"):
+        self._store = store
+
+    async def exists(self, key: str) -> bool:
+        try:
+            await obstore.head_async(self._store, key)
+            return True
+        except FileNotFoundError:
+            # obstore maps missing objects to Python's FileNotFoundError
+            return False
+
+    async def put_from_path(self, key: str, path: str, content_type=None):
+        kwargs = {"attributes": {"contentType": content_type}} if content_type else {}
+        await obstore.put_async(self._store, key, str(path), **kwargs)
+
+    async def get_stream(self, key: str):
+        """Return an async iterator of byte chunks for the object body."""
+        result = await obstore.get_async(self._store, key)
+
+        async def _gen():
+            async for chunk in result.stream():
+                # fakes yield objects exposing to_pybytes(); obstore yields raw bytes
+                yield chunk.to_pybytes() if hasattr(chunk, "to_pybytes") else bytes(chunk)
+
+        return _gen()
+
+    async def delete(self, key: str):
+        try:
+            await obstore.delete_async(self._store, key)
+        except FileNotFoundError:
+            pass
+
+
+def _get_client() -> "_ObjectStoreClient":
+    global _client
+    if _client is None:
+        store = S3Store(
+            bucket=settings.S3_BUCKET,
+            endpoint=settings.S3_ENDPOINT,
+            access_key_id=settings.S3_ACCESS_KEY,
+            secret_access_key=settings.S3_SECRET_KEY,
+            # MinIO in compose serves plain HTTP on a non-localhost hostname;
+            # obstore/reqwest rejects http:// without this flag.
+            allow_http=True,
+        )
+        _client = _ObjectStoreClient(store)
+    return _client
 
 
 class FileSizeExceeded(Exception):
@@ -17,33 +77,47 @@ class FileSizeExceeded(Exception):
         )
 
 
-def save_upload_file(upload_file, user_id: str, upload_dir: str, max_size: Optional[int] = None) -> dict:
+class BlobIntegrityError(Exception):
+    """Raised when a downloaded blob's SHA256 does not match its expected checksum."""
+
+
+@asynccontextmanager
+async def _temp_file(suffix: str) -> AsyncIterator[str]:
     """
-    Streams the uploaded file to disk using content-addressable storage.
+    Yield a temp file path inside STAGING_DIR, guaranteeing unlink on exit.
 
-    The file is stored at ``upload_dir/<sha256_checksum>.<ext>``, ensuring that
-    identical content is written only once across all users.  Computes the
-    SHA256 checksum while streaming to a temporary file on the same filesystem
-    (for an atomic rename).  If a file with the same checksum already exists on
-    disk, the temp file is discarded (byte-level dedup).
+    Covers success, exceptions, and task cancellation (finally always runs).
+    """
+    os.makedirs(settings.STAGING_DIR, exist_ok=True)
+    fd, path = tempfile.mkstemp(suffix=suffix, dir=settings.STAGING_DIR)
+    os.close(fd)
+    try:
+        yield path
+    finally:
+        with suppress(OSError):
+            os.unlink(path)
 
-    Enforces an optional ``max_size`` limit during streaming to avoid
-    buffering the entire file in memory.
+
+async def save_upload_file(upload_file, user_id: str, max_size: Optional[int] = None) -> dict:
+    """
+    Stream an uploaded audio file into object storage (content-addressable).
+
+    The upload streams to a temp file while computing the SHA256 checksum and
+    enforcing ``max_size``; the object is then put at
+    ``<sha256_checksum>.<ext>`` unless an identical object already exists
+    (byte-level dedup across all users). The temp file is removed on every
+    outcome by ``_temp_file``.
 
     Args:
-        upload_file: A file-like object with ``.filename`` and ``.file``
-            attributes (e.g. FastAPI ``UploadFile``).
+        upload_file: A file-like object with ``.filename``, ``.file`` and
+            optionally ``.content_type`` attributes (e.g. FastAPI UploadFile).
         user_id: ID of the uploading user (kept for interface compatibility;
-            the on-disk path is content-addressable, not per-user).
-        upload_dir: Base upload directory.
+            the object key is content-addressable, not per-user).
         max_size: Optional maximum file size in bytes.
 
     Returns:
-        Dictionary with:
-            - stored_filename: content-addressable filename (checksum + ext)
-            - file_path: relative path from upload_dir (checksum + ext)
-            - size: file size in bytes
-            - checksum: SHA256 hex digest
+        Dictionary with stored_filename, file_path (both = object key),
+        size, and checksum.
 
     Raises:
         FileSizeExceeded: If the file exceeds ``max_size``.
@@ -52,57 +126,112 @@ def save_upload_file(upload_file, user_id: str, upload_dir: str, max_size: Optio
     _, ext = os.path.splitext(original_filename)
     ext = ext.lower()
 
-    os.makedirs(upload_dir, exist_ok=True)
     sha256_hash = hashlib.sha256()
     size = 0
+    client = _get_client()
 
-    # Temp file on same filesystem for atomic rename
-    temp_fd, temp_path = tempfile.mkstemp(suffix=ext, dir=upload_dir)
-    try:
-        with os.fdopen(temp_fd, "wb") as f:
+    async with _temp_file(ext) as temp_path:
+        async with aiofiles.open(temp_path, "wb") as f:
             while chunk := upload_file.file.read(1024 * 1024):  # 1 MB chunks
                 size += len(chunk)
                 if max_size is not None and size > max_size:
                     raise FileSizeExceeded(max_size)
-                f.write(chunk)
+                await f.write(chunk)
                 sha256_hash.update(chunk)
-    except FileSizeExceeded:
-        if os.path.exists(temp_path):
-            os.unlink(temp_path)
-        raise
-    except Exception:
-        if os.path.exists(temp_path):
-            os.unlink(temp_path)
-        raise
-    finally:
-        upload_file.file.seek(0)
 
-    checksum = sha256_hash.hexdigest()
-    stored_filename = f"{checksum}{ext}"
-    file_path_on_disk = os.path.join(upload_dir, stored_filename)
-    relative_file_path = stored_filename  # flat, content-addressable
-
-    # Only write the file if it doesn't already exist (byte-level dedup)
-    if not os.path.exists(file_path_on_disk):
-        os.rename(temp_path, file_path_on_disk)
-    else:
-        os.unlink(temp_path)
+        checksum = sha256_hash.hexdigest()
+        key = f"{checksum}{ext}"
+        if not await client.exists(key):
+            content_type = getattr(upload_file, "content_type", None)
+            await client.put_from_path(key, temp_path, content_type=content_type or None)
 
     return {
-        "stored_filename": stored_filename,
-        "file_path": relative_file_path,
+        "stored_filename": key,
+        "file_path": key,
         "size": size,
         "checksum": checksum,
     }
 
 
-def get_file_path(file_path: str, upload_dir: str) -> str:
+@asynccontextmanager
+async def staged_blob_file(blob) -> AsyncIterator[str]:
     """
-    Returns the absolute path to the stored file given the relative file_path
-    (from the database) and the base upload directory.
-    The file_path is expected to be relative to upload_dir.
+    Stage a stored blob to a local temp file for processing (e.g. ASR).
+
+    Streams the object from bucket storage, verifying the SHA256 checksum
+    against ``blob.sha256_checksum``. The temp file is deleted on every
+    exit path, including transcription failure, timeout, and cancellation.
+
+    Args:
+        blob: Object with ``file_path`` (object key), ``stored_filename``
+            (extension source) and ``sha256_checksum`` attributes — i.e. an
+            ``AudioBlob``.
+
+    Yields:
+        Absolute path to the staged temp file.
+
+    Raises:
+        BlobIntegrityError: If the staged bytes' checksum does not match.
+        FileNotFoundError: If the object does not exist.
     """
-    return os.path.join(upload_dir, file_path)
+    _, ext = os.path.splitext(blob.stored_filename or blob.file_path)
+    ext = ext.lower() or ".bin"
+
+    async with _temp_file(ext) as temp_path:
+        hasher = hashlib.sha256()
+        async with aiofiles.open(temp_path, "wb") as f:
+            async for chunk in await _get_client().get_stream(blob.file_path):
+                await f.write(chunk)
+                hasher.update(chunk)
+        if hasher.hexdigest() != blob.sha256_checksum:
+            raise BlobIntegrityError(
+                f"Checksum mismatch for {blob.file_path}: "
+                f"expected {blob.sha256_checksum}, got {hasher.hexdigest()}"
+            )
+        yield temp_path
+
+
+async def stream_blob(key: str):
+    """Return an async iterator over the object's byte chunks (for downloads)."""
+    return await _get_client().get_stream(key)
+
+
+async def delete_object(key: str) -> None:
+    """Best-effort object deletion; never raises.
+
+    A leaked object beats a corrupted delete flow, matching the repo layer's
+    semantics: failures are logged, not propagated.
+    """
+    try:
+        await _get_client().delete(key)
+    except Exception as e:
+        logger.warning("Could not delete object %s: %s", key, e)
+
+
+def sweep_staging_dir() -> int:
+    """
+    Delete leftover files in STAGING_DIR (e.g. from a hard process kill).
+
+    Called once at application startup when nothing is in flight, so every
+    regular file in the directory is safe to remove. Directories are kept.
+
+    Returns:
+        Number of files removed.
+    """
+    if not os.path.isdir(settings.STAGING_DIR):
+        return 0
+    removed = 0
+    for name in os.listdir(settings.STAGING_DIR):
+        path = os.path.join(settings.STAGING_DIR, name)
+        try:
+            if os.path.isfile(path):
+                os.unlink(path)
+                removed += 1
+        except OSError as e:
+            logger.warning("Could not remove stale staging file %s: %s", path, e)
+    if removed:
+        logger.info("Swept %d stale file(s) from staging dir %s", removed, settings.STAGING_DIR)
+    return removed
 
 
 def validate_upload(filename: str, content_type: Optional[str]) -> bool:
