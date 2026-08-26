@@ -29,6 +29,14 @@ function authHeaders(extra = {}) {
   return token ? { ...extra, 'Authorization': `Bearer ${token}` } : extra;
 }
 
+function handleAuthFailure() {
+  // A stale/invalid token in localStorage poisons every API call (the
+  // backend validates the header before falling back to the session
+  // cookie). Clear it and let the user sign in again.
+  localStorage.removeItem('access_token');
+  window.location.href = '/login';
+}
+
 // ===== Utilities =====
 function formatFileSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
@@ -174,6 +182,10 @@ function uploadFile(file) {
 
   xhr.onload = () => {
     if (uploadZone) uploadZone.classList.remove('sp-upload-dragover');
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const response = JSON.parse(xhr.responseText);
       showResult(`File uploaded successfully: ${response.filename}`, 'success');
@@ -235,6 +247,10 @@ function loadFiles(search, page, size) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const data = JSON.parse(xhr.responseText);
       renderFileTable(data);
@@ -304,6 +320,10 @@ function submitTranscriptionRequest(fileId) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalHtml;
     }
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       showToast('Transcription request submitted successfully!', 'success');
       loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
@@ -356,6 +376,10 @@ function loadRequests(search, status, page, size) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const data = JSON.parse(xhr.responseText);
       renderRequestTable(data);
@@ -548,6 +572,10 @@ function openAudioModal(fileId) {
   xhr.responseType = 'blob';
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const blob = xhr.response;
       audioBlobUrl = URL.createObjectURL(blob);
@@ -662,6 +690,10 @@ function retryRequest(requestId) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       showToast('Retry submitted! A new request has been created.', 'success');
       loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
@@ -705,6 +737,10 @@ function viewTranscript(requestId) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const req = JSON.parse(xhr.responseText);
       currentTranscriptRequest = req;
