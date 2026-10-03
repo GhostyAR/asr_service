@@ -29,7 +29,7 @@ This file consolidates 17 condensed docs (condensed via the `doc-summary` skill)
 | M0 | Scaffold | Dockerfile, compose (db+app), `.env.example`, requirements, alembic async setup, `GET /health`, `test_health.py` | Done |
 | M1 | User Auth (JWT) + Repository layer | `users` table (UUID PK, unique email, bcrypt `hashed_password`, `created_at`); `/register` `/login` `/me`; JWT security; frontend auth templates + localStorage | Done |
 | M2 | File upload | `audio_files`; `POST /upload`, `GET /files`, `/files/{id}/download`; drag-drop + progress UI; wavesurfer modal; 25MB cap, SHA256 dedup | Done |
-| M3 | Request submission + ASR integration | `transcription_requests` (status ENUM, FK audio_files, result_text, error_message); `POST /requests`, `GET /requests`, `GET /requests/{id}`; `asr_client.py` (httpx, retry, 120s timeout) | Done |
+| M3 | Request submission + ASR integration | `transcription_requests` (status ENUM, FK audio_files, result_text, error_message); `POST /requests`, `GET /requests`, `GET /requests/{id}`; `asr_client.py` (httpx, retry, 30s timeout) | Done |
 | M4 | Dashboard search/filter/playback | `dashboard.html` (2 tables, wavesurfer, search/filter/pagination, retry, transcript modal); `POST /requests/{id}/retry`; `PaginatedAudioFiles`/`PaginatedTranscriptionRequests` | Done |
 | M5 | Structured logging + export + OpenAPI | TXT download (`GET /requests/{id}/download`); `app/core/logging.py` (JSON loguru); global exception handlers; OpenAPI polish | Done |
 
@@ -91,8 +91,11 @@ Per-user records. `blob_checksum` (FK to `audio_blobs.sha256_checksum`). Physica
 | `GET` | `/requests` | JWT | `search`(stored_filename/result_text), `status`, `audio_file_id`, `page`, `size` → paginated |
 | `POST` | `/requests/{request_id}/retry` | JWT | 201 + new request; 400 if not failed/completed |
 | `GET` | `/requests/{request_id}/download` | JWT | `PlainTextResponse`, `Content-Type: text/plain`, `Content-Disposition: attachment; filename="transcription-{request_id[:8]}.txt"`; 400 not completed, 404 not found, 401 unauth |
+| `GET` | `/requests/statuses` | JWT | Polling support: returns `[{id, status}]` for the current `search`/`status`/`page`/`size` view. Sends `ETag` + `Cache-Control: no-store`; returns empty `304` when `If-None-Match` matches. **Must be declared above `/{request_id}`** — Starlette matches in declaration order. |
 
 **Route note:** `POST /requests/` (201) is distinct from `POST /requests/{request_id}/retry` — different path segment counts; route order does not matter.
+
+> **Single-segment routes under `/api/v1/requests/` must be declared above `@router.get("/{request_id}")`.** Verified empirically: `GET /api/v1/requests/statuses` is fully captured by the catch-all when declared after it, and returns 404 rather than an error — `uuid.UUID("statuses")` raises `ValueError` into a `return None` in `get_by_id_and_user`. This affects any future single-segment route, not just `/statuses`.
 
 ### Frontend routes (templates)
 `/` (index), `/login`, `/register`, `/logout` (303 redirect to `/login` — JWT not revocable), `/dashboard` (Jinja2, `templates/dashboard.html`).
