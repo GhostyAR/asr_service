@@ -76,6 +76,48 @@ class TranscriptionRequestRepository:
         )
         return result.scalars().all(), total.scalar_one()
 
+    async def get_statuses_by_user(
+        self,
+        user_id: str,
+        search: Optional[str] = None,
+        status: Optional[str] = None,
+        page: int = 1,
+        size: int = 10,
+    ) -> List[Tuple[str, str]]:
+        """
+        Return (id, status) pairs for one page of the user's requests.
+
+        Selects only the id and status columns — no relationship loading — so the
+        polling endpoint stays cheap. Filtering, ordering and pagination mirror
+        ``get_by_user`` exactly, so the pair set changes whenever the visible row
+        set or any visible status changes.
+        """
+        try:
+            user_id_uuid = uuid.UUID(str(user_id))
+        except (ValueError, AttributeError, TypeError):
+            return []
+        query = select(TranscriptionRequest.id, TranscriptionRequest.status).where(
+            TranscriptionRequest.user_id == user_id_uuid
+        )
+        if search:
+            query = (
+                query.join(TranscriptionRequest.audio_file)
+                .where(
+                    or_(
+                        AudioFile.filename.ilike(f"%{search}%"),
+                        TranscriptionRequest.result_text.ilike(f"%{search}%"),
+                    )
+                )
+            )
+        if status:
+            query = query.where(TranscriptionRequest.status == status)
+        result = await self.db.execute(
+            query.order_by(TranscriptionRequest.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        return [(str(row.id), row.status) for row in result.all()]
+
     async def get_by_id_and_user(self, id: str, user_id: str) -> Optional[TranscriptionRequest]:
         try:
             id_uuid = uuid.UUID(str(id))

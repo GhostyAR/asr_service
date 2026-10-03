@@ -47,3 +47,18 @@ class TranscriptionRequestRead(BaseModel):
         if self.audio_file is None:
             return None
         return self.audio_file.filename
+
+
+class TranscriptionRequestStatusRead(BaseModel):
+    """Minimal status projection for the dashboard polling endpoint.
+
+    Deliberately excludes filename, result text and error message so each poll
+    transfers only what is needed to detect a change in the visible row set.
+    """
+
+    id: UUID4 = Field(..., description="ID of the transcription request.")
+    status: str = Field(
+        ..., description="Current status: pending, processing, completed, or failed."
+    )
+
+    model_config = ConfigDict(from_attributes=True)

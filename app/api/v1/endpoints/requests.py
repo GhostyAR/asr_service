@@ -1,13 +1,15 @@
-from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status, Query, Response
+import hashlib
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, status, Query, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from typing import List, Optional
+from typing import List, Optional, Tuple
 from pydantic import BaseModel
 
 from app.api.deps import get_async_db, get_current_user
 from app.core.config import settings
 from app.db.repositories.transcription_request_repo import TranscriptionRequestRepository
 from app.db.repositories.audio_file_repo import AudioFileRepository
-from app.schemas.transcription_request import TranscriptionRequestCreate, TranscriptionRequestRead
+from app.schemas.transcription_request import TranscriptionRequestCreate, TranscriptionRequestRead, TranscriptionRequestStatusRead
 from app.services.request_service import submit_transcription_request
 from app.schemas.user import UserRead
 
@@ -50,6 +52,65 @@ async def submit_transcription_request_endpoint(
         )
 
     return request
+
+
+# NOTE: the /statuses route below MUST stay above the "/{request_id}" route.
+# Starlette matches routes in declaration order, so declaring it after the
+# catch-all would let "/statuses" be captured as request_id="statuses"
+# and return 404. Verified empirically against the running app.
+def _compute_etag(pairs: List[Tuple[str, str]]) -> str:
+    """Hash the ordered (id, status) pairs into a strong ETag.
+
+    Order-sensitive so that a row entering or leaving the visible set changes
+    the tag even when the remaining statuses are identical.
+    """
+    digest = hashlib.sha256()
+    for request_id, request_status in pairs:
+        digest.update(f"{request_id}:{request_status}|".encode("utf-8"))
+    return f'"{digest.hexdigest()}"'
+
+
+@router.get("/statuses", response_model=List[TranscriptionRequestStatusRead])
+async def list_transcription_request_statuses(
+    request: Request,
+    search: Optional[str] = Query(None, description="Search by stored filename"),
+    status: Optional[str] = Query(None, description="Filter by status"),
+    page: int = Query(1, ge=1, description="Page number"),
+    size: int = Query(10, ge=1, le=100, description="Items per page"),
+    db: AsyncSession = Depends(get_async_db),
+    current_user: UserRead = Depends(get_current_user),
+):
+    """
+    Return id and status only for the rows the current filtered view shows.
+
+    Designed for the dashboard's 3-second poll: the client sends the ETag from
+    its previous response as ``If-None-Match`` and receives an empty ``304`` when
+    nothing visible has changed, so the full ``GET /requests/`` payload is only
+    fetched when a row's status or the visible row set actually changed.
+    """
+    valid_statuses = {"pending", "processing", "completed", "failed"}
+    if status and status not in valid_statuses:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid status '{status}'. Must be one of: {', '.join(valid_statuses)}"
+        )
+    repo = TranscriptionRequestRepository(db)
+    pairs = await repo.get_statuses_by_user(
+        str(current_user.id),
+        search=search,
+        status=status,
+        page=page,
+        size=size,
+    )
+    etag = _compute_etag(pairs)
+    response_headers = {"ETag": etag, "Cache-Control": "no-store"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=response_headers)
+    payload = [
+        {"id": request_id, "status": request_status}
+        for request_id, request_status in pairs
+    ]
+    return JSONResponse(content=payload, headers=response_headers)
 
 
 @router.get("/{request_id}", response_model=TranscriptionRequestRead)
