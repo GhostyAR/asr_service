@@ -68,6 +68,18 @@ class CircuitBreaker:
         if self._state != BreakerState.CLOSED:
             self._transition(BreakerState.CLOSED)
 
+    def record_command_error(self) -> None:
+        """Release a half-open probe slot without changing breaker state.
+
+        A command error (e.g. WRONGTYPE), a cancellation, or any other
+        non-connection outcome is neither a success nor a connection failure:
+        per the spec it must not trip or close the breaker. But if ``allow()``
+        admitted a half-open probe, that slot must be released here — otherwise
+        the breaker stays wedged in half-open, refusing every later op, until
+        the process restarts. No-op when closed.
+        """
+        self._probe_in_flight = False
+
     def record_failure(self) -> None:
         if self._state == BreakerState.HALF_OPEN:
             self._probe_in_flight = False

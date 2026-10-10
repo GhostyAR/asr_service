@@ -110,3 +110,34 @@ async def test_execute_redis_trips_on_unreachable_redis(monkeypatch):
         with pytest.raises(RedisUnavailable):
             await execute_redis(op)
     assert get_breaker().state == BreakerState.OPEN
+
+
+@pytest.mark.asyncio
+async def test_execute_redis_command_error_in_half_open_releases_probe():
+    await init_redis()
+    breaker = get_breaker()
+
+    async def conn_error_op(client):
+        raise RedisConnectionError("connection refused")
+
+    for _ in range(settings.BREAKER_FAILURE_THRESHOLD):
+        with pytest.raises(RedisUnavailable):
+            await execute_redis(conn_error_op)
+    assert breaker.state == BreakerState.OPEN
+
+    # Make the cooldown look elapsed so the next op half-opens the breaker.
+    breaker._opened_at -= settings.BREAKER_COOLDOWN_SECONDS + 1
+
+    async def command_error_op(client):
+        raise ValueError("simulated WRONGTYPE command error")
+
+    # A command error must propagate unchanged (not become RedisUnavailable)...
+    with pytest.raises(ValueError):
+        await execute_redis(command_error_op)
+
+    # ...and must not wedge the breaker: a later op is admitted and closes it.
+    async def ok_op(client):
+        return "ok"
+
+    assert await execute_redis(ok_op) == "ok"
+    assert breaker.state == BreakerState.CLOSED

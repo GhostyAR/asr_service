@@ -91,5 +91,11 @@ async def execute_redis(op: Callable[[redis.Redis], Awaitable[T]]) -> T:
     except _CONNECTION_ERRORS as e:
         breaker.record_failure()
         raise RedisUnavailable(f"Redis connection failed: {e!r}") from e
+    except BaseException:
+        # Command errors, cancellation, and any other non-connection outcome
+        # must not trip or close the breaker, but a half-open probe slot taken
+        # by allow() must still be released so the breaker can't wedge open.
+        breaker.record_command_error()
+        raise
     breaker.record_success()
     return result

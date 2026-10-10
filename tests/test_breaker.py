@@ -87,3 +87,14 @@ def test_half_open_failure_reopens_and_restarts_cooldown():
     clock.advance(5.1)
     assert breaker.allow() is True
     assert breaker.state == BreakerState.HALF_OPEN
+
+
+def test_command_error_releases_probe_without_state_change():
+    breaker, clock = make_breaker(cooldown=15.0)
+    for _ in range(3):
+        breaker.record_failure()
+    clock.advance(16.0)
+    assert breaker.allow() is True  # admits the half-open probe
+    breaker.record_command_error()  # probe ends with no connection outcome
+    assert breaker.state == BreakerState.HALF_OPEN  # neither closed nor reopened
+    assert breaker.allow() is True  # probe slot released → admits again
