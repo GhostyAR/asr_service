@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional, Tuple
 from pydantic import BaseModel
 
-from app.api.deps import get_async_db, get_current_user
+from app.api.deps import get_async_db, get_current_user, rate_limit
 from app.core.config import settings
 from app.db.repositories.transcription_request_repo import TranscriptionRequestRepository
 from app.db.repositories.audio_file_repo import AudioFileRepository
@@ -25,7 +25,13 @@ class PaginatedTranscriptionRequests(BaseModel):
     pages: int
 
 
-@router.post("/", response_model=TranscriptionRequestRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=TranscriptionRequestRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def submit_transcription_request_endpoint(
     background_tasks: BackgroundTasks,
     audio_file_id: str = Body(..., embed=True),  # Comes from JSON body
@@ -113,7 +119,12 @@ async def list_transcription_request_statuses(
     return JSONResponse(content=payload, headers=response_headers)
 
 
-@router.get("/{request_id}", response_model=TranscriptionRequestRead)
+@router.get(
+    "/{request_id}",
+    response_model=TranscriptionRequestRead,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def get_transcription_request(
     request_id: str,
     db: AsyncSession = Depends(get_async_db),
@@ -132,7 +143,12 @@ async def get_transcription_request(
     return request
 
 
-@router.get("/", response_model=PaginatedTranscriptionRequests)
+@router.get(
+    "/",
+    response_model=PaginatedTranscriptionRequests,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def list_transcription_requests(
     search: Optional[str] = Query(None, description="Search by stored filename"),
     status: Optional[str] = Query(None, description="Filter by status (e.g. failed, completed, pending, processing)"),
@@ -170,7 +186,13 @@ async def list_transcription_requests(
     }
 
 
-@router.post("/{request_id}/retry", response_model=TranscriptionRequestRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{request_id}/retry",
+    response_model=TranscriptionRequestRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def retry_transcription_request(
     request_id: str,
     background_tasks: BackgroundTasks,

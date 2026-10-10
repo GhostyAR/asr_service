@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from pydantic import BaseModel
 
-from app.api.deps import get_async_db, get_current_user
+from app.api.deps import get_async_db, get_current_user, rate_limit
 from app.schemas.user import UserRead
 from app.db.repositories.audio_file_repo import AudioFileRepository
 from app.db.repositories.audio_blob_repo import AudioBlobRepository
@@ -25,7 +25,13 @@ class PaginatedAudioFiles(BaseModel):
     pages: int
 
 
-@router.post("/upload", response_model=AudioFileRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    response_model=AudioFileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def upload_file(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_async_db),
@@ -83,7 +89,12 @@ async def upload_file(
     return audio_file
 
 
-@router.get("/files", response_model=PaginatedAudioFiles)
+@router.get(
+    "/files",
+    response_model=PaginatedAudioFiles,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def list_user_files(
     search: Optional[str] = Query(None, description="Search by filename"),
     page: int = Query(1, ge=1, description="Page number"),
