@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.core.config import settings
+from app.core.redis import RedisUnavailable, execute_redis  # noqa: F401 — re-exported for monkeypatching
 
 _TIER_LIMIT_KEYS = {
     "auth": "RATE_LIMIT_AUTH_PER_MIN",
@@ -78,3 +79,39 @@ class RateLimitExceeded(Exception):
     def __init__(self, result: RateLimitResult):
         self.result = result
         super().__init__("Rate limit exceeded")
+
+
+# INCR + EXPIRE-on-first-hit in one atomic round-trip. ARGS: window seconds.
+_LUA_INCREMENT = """
+local count = redis.call('INCR', KEYS[1])
+if count == 1 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+end
+return count
+"""
+
+
+async def check_rate_limit(
+    tier: str,
+    identity: str,
+    clock: Callable[[], float] = time.time,
+) -> RateLimitResult:
+    """Count one request in the tier/identity's current fixed window.
+
+    Raises RateLimitExceeded when the count exceeds the tier limit and
+    RedisUnavailable when Redis is unreachable or the breaker is open.
+    """
+    limit = limit_for(tier)
+    window = settings.RATE_LIMIT_WINDOW_SECONDS
+    now = clock()
+    start = window_start(now, window)
+    key = window_key(tier, identity, now, window)
+
+    async def op(client):
+        return await client.eval(_LUA_INCREMENT, 1, key, window)
+
+    count = await execute_redis(op)
+    result = RateLimitResult.from_window(limit, count, start, window)
+    if count > limit:
+        raise RateLimitExceeded(result)
+    return result
