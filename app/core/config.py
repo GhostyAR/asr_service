@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     REDIS_PASSWORD: str = Field("", env="REDIS_PASSWORD")
     REDIS_OP_TIMEOUT_MS: int = Field(50, env="REDIS_OP_TIMEOUT_MS")
 
+    # Circuit breaker (M2) — trips on consecutive Redis connection failures
+    BREAKER_FAILURE_THRESHOLD: int = Field(3, env="BREAKER_FAILURE_THRESHOLD")
+    BREAKER_COOLDOWN_SECONDS: float = Field(15.0, env="BREAKER_COOLDOWN_SECONDS")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
