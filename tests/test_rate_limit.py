@@ -109,3 +109,48 @@ async def test_openapi_documents_429_on_limited_routes(client):
     assert "429" in login_op["responses"]
     me_op = schema["paths"]["/api/v1/auth/me"]["get"]
     assert "429" in me_op["responses"]
+
+
+@pytest.mark.asyncio
+async def test_statuses_headers_on_200_and_304(client, test_user):
+    headers = auth_headers(test_user)
+    first = await client.get("/api/v1/requests/statuses", headers=headers)
+    assert first.status_code == 200
+    assert first.headers["x-ratelimit-limit"] == "120"
+
+    etag = first.headers["etag"]
+    second = await client.get(
+        "/api/v1/requests/statuses", headers={**headers, "If-None-Match": etag}
+    )
+    assert second.status_code == 304
+    assert second.headers["x-ratelimit-limit"] == "120"
+
+
+@pytest.mark.asyncio
+async def test_audio_download_headers(client, test_user, test_audio_file, fake_object_store):
+    fake_object_store.objects[test_audio_file.blob.file_path] = b"fake audio"
+    resp = await client.get(
+        f"/api/v1/uploads/files/{test_audio_file.id}/download",
+        headers=auth_headers(test_user),
+    )
+    assert resp.status_code == 200
+    assert resp.headers["x-ratelimit-limit"] == "120"
+    assert "attachment" in resp.headers["content-disposition"]
+
+
+@pytest.mark.asyncio
+async def test_transcription_download_headers(client, db, test_user, test_audio_file):
+    repo = TranscriptionRequestRepository(db)
+    req = await repo.create(
+        obj_in=TranscriptionRequestCreate(audio_file_id=test_audio_file.id),
+        user_id=str(test_user.id),
+        audio_file_id=str(test_audio_file.id),
+    )
+    await repo.update_result(req.id, "Hello world transcription", str(test_user.id))
+
+    resp = await client.get(
+        f"/api/v1/requests/{req.id}/download", headers=auth_headers(test_user)
+    )
+    assert resp.status_code == 200
+    assert resp.headers["x-ratelimit-limit"] == "120"
+    assert "attachment" in resp.headers["content-disposition"]

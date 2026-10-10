@@ -11,6 +11,7 @@ from app.db.repositories.audio_blob_repo import AudioBlobRepository
 
 from app.schemas.audio_file import AudioFileCreate, AudioFileRead
 from app.services import storage
+from app.services.rate_limiter import RateLimitResult
 from app.services.storage import save_upload_file, validate_upload, FileSizeExceeded
 
 router = APIRouter()
@@ -119,9 +120,12 @@ async def list_user_files(
     }
 
 
-@router.get("/files/{file_id}/download", response_class=StreamingResponse)
+@router.get("/files/{file_id}/download",
+            response_class=StreamingResponse,
+            responses={429: {"description": "Rate limit exceeded"}})
 async def download_file(
     file_id: str,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     db: AsyncSession = Depends(get_async_db),
     current_user: UserRead = Depends(get_current_user),
 ):
@@ -142,8 +146,11 @@ async def download_file(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found on disk",
         )
+    response_headers = {"Content-Disposition": f'attachment; filename="{file.filename}"'}
+    if rl is not None:
+        response_headers.update(rl.headers())
     return StreamingResponse(
         stream,
         media_type=file.blob.mime_type,
-        headers={"Content-Disposition": f'attachment; filename="{file.filename}"'},
+        headers=response_headers,
     )

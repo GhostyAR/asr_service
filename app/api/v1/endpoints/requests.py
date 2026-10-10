@@ -11,6 +11,7 @@ from app.db.repositories.transcription_request_repo import TranscriptionRequestR
 from app.db.repositories.audio_file_repo import AudioFileRepository
 from app.schemas.transcription_request import TranscriptionRequestCreate, TranscriptionRequestRead, TranscriptionRequestStatusRead
 from app.services.request_service import submit_transcription_request
+from app.services.rate_limiter import RateLimitResult
 from app.schemas.user import UserRead
 
 router = APIRouter()
@@ -76,9 +77,11 @@ def _compute_etag(pairs: List[Tuple[str, str]]) -> str:
     return f'"{digest.hexdigest()}"'
 
 
-@router.get("/statuses", response_model=List[TranscriptionRequestStatusRead])
+@router.get("/statuses", response_model=List[TranscriptionRequestStatusRead],
+            responses={429: {"description": "Rate limit exceeded"}})
 async def list_transcription_request_statuses(
     request: Request,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     search: Optional[str] = Query(None, description="Search by stored filename"),
     status: Optional[str] = Query(None, description="Filter by status"),
     page: int = Query(1, ge=1, description="Page number"),
@@ -110,6 +113,8 @@ async def list_transcription_request_statuses(
     )
     etag = _compute_etag(pairs)
     response_headers = {"ETag": etag, "Cache-Control": "no-store"}
+    if rl is not None:
+        response_headers.update(rl.headers())
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=response_headers)
     payload = [
@@ -242,9 +247,11 @@ async def retry_transcription_request(
     return new_request
 
 
-@router.get("/{request_id}/download")
+@router.get("/{request_id}/download",
+            responses={429: {"description": "Rate limit exceeded"}})
 async def download_transcription(
     request_id: str,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     db: AsyncSession = Depends(get_async_db),
     current_user: UserRead = Depends(get_current_user),
 ):
@@ -265,8 +272,11 @@ async def download_transcription(
             detail="No transcription result available for download"
         )
     filename = f"transcription-{str(request_id)[:8]}.txt"
+    response_headers = {"Content-Disposition": f"attachment; filename={filename}"}
+    if rl is not None:
+        response_headers.update(rl.headers())
     return Response(
         content=request.result_text,
         media_type="text/plain",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers=response_headers
     )
