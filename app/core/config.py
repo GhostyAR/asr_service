@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     BREAKER_FAILURE_THRESHOLD: int = Field(3, env="BREAKER_FAILURE_THRESHOLD")
     BREAKER_COOLDOWN_SECONDS: float = Field(15.0, env="BREAKER_COOLDOWN_SECONDS")
 
+    # Rate limiting (M3) — fixed-window tiers; defaults per spec §4.4
+    RATE_LIMIT_AUTH_PER_MIN: int = Field(5, env="RATE_LIMIT_AUTH_PER_MIN")
+    RATE_LIMIT_HEAVY_PER_MIN: int = Field(10, env="RATE_LIMIT_HEAVY_PER_MIN")
+    RATE_LIMIT_READ_PER_MIN: int = Field(120, env="RATE_LIMIT_READ_PER_MIN")
+    RATE_LIMIT_WINDOW_SECONDS: int = Field(60, env="RATE_LIMIT_WINDOW_SECONDS")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

@@ -18,3 +18,18 @@ def test_breaker_settings_defaults(monkeypatch):
     s = Settings(_env_file=None)
     assert s.BREAKER_FAILURE_THRESHOLD == 3
     assert s.BREAKER_COOLDOWN_SECONDS == 15.0
+
+
+def test_rate_limit_settings_defaults(monkeypatch):
+    for var in (
+        "RATE_LIMIT_AUTH_PER_MIN",
+        "RATE_LIMIT_HEAVY_PER_MIN",
+        "RATE_LIMIT_READ_PER_MIN",
+        "RATE_LIMIT_WINDOW_SECONDS",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    s = Settings(_env_file=None)
+    assert s.RATE_LIMIT_AUTH_PER_MIN == 5
+    assert s.RATE_LIMIT_HEAVY_PER_MIN == 10
+    assert s.RATE_LIMIT_READ_PER_MIN == 120
+    assert s.RATE_LIMIT_WINDOW_SECONDS == 60
