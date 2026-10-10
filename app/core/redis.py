@@ -79,9 +79,12 @@ async def execute_redis(op: Callable[[redis.Redis], Awaitable[T]]) -> T:
     """Run ``op(client)`` through the circuit breaker.
 
     Raises RedisUnavailable when the breaker is open (or a probe is already
-    in flight) or when a connection-class error occurs. Command errors
+    in flight), when the client has not been initialized (e.g. tests that skip
+    init_redis), or when a connection-class error occurs. Command errors
     (e.g. WRONGTYPE) propagate unchanged and never trip the breaker.
     """
+    if _client is None or _breaker is None:
+        raise RedisUnavailable("Redis client not initialized")
     breaker = get_breaker()
     if not breaker.allow():
         raise RedisUnavailable("Redis circuit breaker is open")

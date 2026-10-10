@@ -25,6 +25,18 @@ def test_get_redis_before_init_raises():
 
 
 @pytest.mark.asyncio
+async def test_execute_redis_before_init_raises_redis_unavailable():
+    # The breaker lives and dies with the client, so pre-init it's also None.
+    # execute_redis must surface this as RedisUnavailable (not RuntimeError)
+    # so the M3 limiter's fail-open path catches it instead of leaking a 500.
+    async def op(client):
+        return "ok"
+
+    with pytest.raises(RedisUnavailable):
+        await execute_redis(op)
+
+
+@pytest.mark.asyncio
 async def test_init_redis_configures_pool():
     client = await redis_module.init_redis()
     kwargs = client.connection_pool.connection_kwargs
