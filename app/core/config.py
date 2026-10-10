@@ -29,6 +29,11 @@ class Settings(BaseSettings):
     S3_BUCKET: str = Field("asr-audio", env="S3_BUCKET")
     STAGING_DIR: str = Field("./staging", env="STAGING_DIR")
 
+    # Redis (rate limiting + cache; Taskiq arrives in a later milestone)
+    REDIS_URL: str = Field("redis://localhost:6379/0", env="REDIS_URL")
+    REDIS_PASSWORD: str = Field("", env="REDIS_PASSWORD")
+    REDIS_OP_TIMEOUT_MS: int = Field(50, env="REDIS_OP_TIMEOUT_MS")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
