@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_READ_PER_MIN: int = Field(120, env="RATE_LIMIT_READ_PER_MIN")
     RATE_LIMIT_WINDOW_SECONDS: int = Field(60, env="RATE_LIMIT_WINDOW_SECONDS")
 
+    # User cache (M5) — cache-aside on the auth dependency's user-by-id lookup
+    USER_CACHE_TTL_SECONDS: int = Field(300, env="USER_CACHE_TTL_SECONDS")
+
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"

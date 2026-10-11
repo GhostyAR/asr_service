@@ -12,6 +12,7 @@ from app.core.security import decode_token
 from app.db.repositories.user_repo import UserRepository
 from app.db.session import get_async_db
 from app.schemas.user import UserRead
+from app.services.cache import cache_user, get_cached_user
 from app.services.rate_limiter import (
     RateLimitExceeded,
     RateLimitResult,
@@ -58,10 +59,14 @@ async def get_current_user(
             raise credentials_exception
     except JWTError:
         raise credentials_exception
+    cached = await get_cached_user(user_id)
+    if cached is not None:
+        return cached
     repo = UserRepository(db)
     user = await repo.get(user_id)
     if user is None:
         raise credentials_exception
+    await cache_user(user)
     return user
 
 
@@ -84,8 +89,13 @@ async def get_current_user_for_template(
     user_id = payload.get("sub")
     if user_id is None:
         return None
+    cached = await get_cached_user(user_id)
+    if cached is not None:
+        return cached
     repo = UserRepository(db)
     user = await repo.get(user_id)
+    if user is not None:
+        await cache_user(user)
     return user
 
 
