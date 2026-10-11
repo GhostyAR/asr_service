@@ -39,4 +39,8 @@ class UserRepository:
         await self.db.refresh(db_obj)
         return db_obj
 
-    # Update and delete can be added as needed
+    async def update_password(self, user: User, hashed_password: str) -> User:
+        user.hashed_password = hashed_password
+        await self.db.commit()
+        await self.db.refresh(user)
+        return user
