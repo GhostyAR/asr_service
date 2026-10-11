@@ -103,37 +103,31 @@ async def _enforce(
 ) -> Optional[RateLimitResult]:
     """Run the limiter for one request; map outcomes to HTTP behavior."""
     try:
-        rl_result = await check_rate_limit(tier, identity)
-    except RedisNotInitialized:
-        # No lifespan yet (tests, pre-lifespan window) — fail open, no state.
-        return None
-    except RedisUnavailable:
-        # Breaker open or a connection failure while the app was running:
-        # count in-process so limits still hold; flag the result degraded.
         try:
+            rl_result = await check_rate_limit(tier, identity)
+        except RedisNotInitialized:
+            # Redis was never configured in this process (pre-lifespan or
+            # test runs without the lifespan): no counters anywhere — fail
+            # open exactly as before M4.
+            return None
+        except RedisUnavailable:
+            # Degraded mode (M4): Redis is unreachable or the breaker is
+            # open. Count in-process so limits still apply; the fallback's
+            # results are flagged degraded.
             rl_result = await fallback_check_rate_limit(tier, identity)
-        except RateLimitExceeded as exceeded:
-            raise _too_many_requests(exceeded.result)
     except RateLimitExceeded as exceeded:
-        # Deliberate duplication with the fallback branch: merging them
-        # would couple the Redis and degraded paths through one handler,
-        # so a bug in one path silently affects the other.
-        raise _too_many_requests(exceeded.result)
+        headers = {
+            **exceeded.result.headers(),
+            "Retry-After": str(exceeded.result.retry_after(time.time())),
+        }
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded",
+            headers=headers,
+        )
     for name, value in rl_result.headers().items():
         response.headers[name] = value
     return rl_result
-
-
-def _too_many_requests(rl_result: RateLimitResult) -> HTTPException:
-    headers = {
-        **rl_result.headers(),
-        "Retry-After": str(rl_result.retry_after(time.time())),
-    }
-    return HTTPException(
-        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-        detail="Rate limit exceeded",
-        headers=headers,
-    )
 
 
 def rate_limit(tier: str):
