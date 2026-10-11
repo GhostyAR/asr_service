@@ -103,6 +103,30 @@ async def test_heavy_tier_headers_on_upload(client, test_user, fake_object_store
 
 
 @pytest.mark.asyncio
+async def test_heavy_tier_trips_at_11th_upload(client, test_user, fake_object_store):
+    file_bytes = b"ID3\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+    for _ in range(10):
+        resp = await client.post(
+            "/api/v1/uploads/upload",
+            headers=auth_headers(test_user),
+            files={"file": ("test.mp3", io.BytesIO(file_bytes), "audio/mpeg")},
+        )
+        assert resp.status_code == 201  # limiter passed the request through
+
+    eleventh = await client.post(
+        "/api/v1/uploads/upload",
+        headers=auth_headers(test_user),
+        files={"file": ("test.mp3", io.BytesIO(file_bytes), "audio/mpeg")},
+    )
+
+    assert eleventh.status_code == 429
+    assert eleventh.json() == {"detail": "Rate limit exceeded"}
+    assert eleventh.headers["x-ratelimit-limit"] == "10"
+    assert eleventh.headers["x-ratelimit-remaining"] == "0"
+    assert 1 <= int(eleventh.headers["retry-after"]) <= 60
+
+
+@pytest.mark.asyncio
 async def test_openapi_documents_429_on_limited_routes(client):
     schema = (await client.get("/openapi.json")).json()
     login_op = schema["paths"]["/api/v1/auth/login"]["post"]
