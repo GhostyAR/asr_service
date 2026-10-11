@@ -37,6 +37,17 @@ class UserRead(UserBase):
         from_attributes = True
 
 
+class PasswordChange(BaseModel):
+    """Request body for changing the current user's password."""
+    current_password: str = Field(
+        ..., description="The user's current password, for confirmation."
+    )
+    new_password: str = Field(
+        ..., min_length=8,
+        description="The new password (minimum 8 characters)."
+    )
+
+
 class Token(BaseModel):
     """Schema for authentication token response."""
     access_token: str = Field(

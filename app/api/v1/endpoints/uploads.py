@@ -1,18 +1,18 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional
 from pydantic import BaseModel
 
-from app.api.deps import get_async_db, get_current_user
+from app.api.deps import get_async_db, get_current_user, rate_limit
 from app.schemas.user import UserRead
-from app.core.config import settings
 from app.db.repositories.audio_file_repo import AudioFileRepository
 from app.db.repositories.audio_blob_repo import AudioBlobRepository
-import os
 
 from app.schemas.audio_file import AudioFileCreate, AudioFileRead
-from app.services.storage import save_upload_file, validate_upload, get_file_path, FileSizeExceeded
+from app.services import storage
+from app.services.rate_limiter import RateLimitResult
+from app.services.storage import save_upload_file, validate_upload, FileSizeExceeded
 
 router = APIRouter()
 
@@ -26,7 +26,13 @@ class PaginatedAudioFiles(BaseModel):
     pages: int
 
 
-@router.post("/upload", response_model=AudioFileRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/upload",
+    response_model=AudioFileRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def upload_file(
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_async_db),
@@ -47,13 +53,19 @@ async def upload_file(
     # Save file to disk with content-addressable dedup and streaming size check
     MAX_FILE_SIZE = 25 * 1024 * 1024  # 25 MB in bytes
     try:
-        upload_result = save_upload_file(
-            file, str(current_user.id), settings.UPLOAD_DIR, max_size=MAX_FILE_SIZE
+        upload_result = await save_upload_file(
+            file, str(current_user.id), max_size=MAX_FILE_SIZE
         )
     except FileSizeExceeded as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(e),
+        )
+    except Exception:
+        # Storage/obstore failure (e.g., MinIO unreachable) — 503 per design spec
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Storage service unavailable",
         )
 
     # Get or create the blob (handles cross-user dedup)
@@ -78,7 +90,12 @@ async def upload_file(
     return audio_file
 
 
-@router.get("/files", response_model=PaginatedAudioFiles)
+@router.get(
+    "/files",
+    response_model=PaginatedAudioFiles,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def list_user_files(
     search: Optional[str] = Query(None, description="Search by filename"),
     page: int = Query(1, ge=1, description="Page number"),
@@ -103,9 +120,12 @@ async def list_user_files(
     }
 
 
-@router.get("/files/{file_id}/download", response_class=FileResponse)
+@router.get("/files/{file_id}/download",
+            response_class=StreamingResponse,
+            responses={429: {"description": "Rate limit exceeded"}})
 async def download_file(
     file_id: str,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     db: AsyncSession = Depends(get_async_db),
     current_user: UserRead = Depends(get_current_user),
 ):
@@ -119,10 +139,18 @@ async def download_file(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="File not found"
         )
-    file_path = get_file_path(file.blob.file_path, settings.UPLOAD_DIR)
-    if not os.path.exists(file_path):
+    try:
+        stream = await storage.stream_blob(file.blob.file_path)
+    except FileNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="File not found on disk"
+            detail="File not found on disk",
         )
-    return FileResponse(file_path, media_type=file.blob.mime_type, filename=file.filename)
+    response_headers = {"Content-Disposition": f'attachment; filename="{file.filename}"'}
+    if rl is not None:
+        response_headers.update(rl.headers())
+    return StreamingResponse(
+        stream,
+        media_type=file.blob.mime_type,
+        headers=response_headers,
+    )

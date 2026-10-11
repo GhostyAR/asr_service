@@ -105,7 +105,7 @@ async def test_get_reference_count_counts_audio_files(async_session):
     assert count_zero == 0
 
 @pytest.mark.asyncio
-async def test_delete_removes_blob(async_session):
+async def test_delete_removes_blob(async_session, fake_object_store):
     blob_repo = AudioBlobRepository(async_session)
     await blob_repo.get_or_create(
         stored_filename="f.wav", file_path="user1/f.wav",

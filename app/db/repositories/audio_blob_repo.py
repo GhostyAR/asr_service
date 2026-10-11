@@ -1,5 +1,4 @@
 import logging
-import os
 from typing import Optional
 
 from sqlalchemy import select, func, delete
@@ -7,6 +6,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models.audio_blob import AudioBlob
+from app.services import storage
 
 logger = logging.getLogger(__name__)
 
@@ -84,18 +84,14 @@ class AudioBlobRepository:
         ref_count = await self.get_reference_count(checksum)
         await self.db.delete(blob)
         await self.db.commit()
-        # Only delete the physical file when no references remain
+        # Only delete the object when no references remain
         if ref_count == 0:
-            from app.services import storage
-            from app.core.config import settings
-            abs_path = storage.get_file_path(blob.file_path, settings.UPLOAD_DIR)
             try:
-                if os.path.exists(abs_path):
-                    os.remove(abs_path)
-            except OSError as e:
-                logger.warning("Could not delete physical file %s: %s", abs_path, e)
+                await storage.delete_object(blob.file_path)
+            except Exception as e:
+                logger.warning("Could not delete object %s: %s", blob.file_path, e)
         else:
             logger.info(
-                "Blob %s still has %d references — keeping physical file", checksum, ref_count
+                "Blob %s still has %d references — keeping object", checksum, ref_count
             )
         return True

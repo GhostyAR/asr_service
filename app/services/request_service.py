@@ -6,7 +6,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.repositories.transcription_request_repo import TranscriptionRequestRepository
 from app.db.repositories.audio_file_repo import AudioFileRepository
 from app.services.asr_client import ASRClient
-from app.core.config import settings
 from app.schemas.transcription_request import TranscriptionRequestCreate
 from app.services import storage
 
@@ -93,19 +92,18 @@ async def _process_transcription_request(
             await request_repo.update_error(request_id, "Audio file not found", user_id)
             return
 
-        # Get absolute file path via blob relationship
-        file_path = storage.get_file_path(audio_file.blob.file_path, settings.UPLOAD_DIR)
-
-        # Initialize ASR client
-        asr_client = ASRClient()
-        try:
-            # Transcribe the audio file
-            result = await asr_client.transcribe(file_path)
-            # Update request with result
-            await request_repo.update_result(request_id, result, user_id)
-            logger.info(f"Completed transcription request {request_id}")
-        finally:
-            await asr_client.close()
+        # Stage the blob from object storage to a temp file (checksum-verified,
+        # guaranteed cleanup even on failure/cancellation), then transcribe it.
+        async with storage.staged_blob_file(audio_file.blob) as file_path:
+            asr_client = ASRClient()
+            try:
+                # Transcribe the audio file
+                result = await asr_client.transcribe(file_path)
+                # Update request with result
+                await request_repo.update_result(request_id, result, user_id)
+                logger.info(f"Completed transcription request {request_id}")
+            finally:
+                await asr_client.close()
 
     except Exception as e:
         logger.error(f"Failed to process transcription request {request_id}: {e}")

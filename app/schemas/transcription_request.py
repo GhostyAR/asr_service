@@ -35,7 +35,7 @@ class TranscriptionRequestRead(BaseModel):
 
     # The audio_file relationship (with its blob) is populated via from_attributes
     # but excluded from the serialized response. The stored_filename computed
-    # field below navigates audio_file → blob → stored_filename.
+    # field below navigates audio_file → filename.
     audio_file: Optional[Any] = Field(default=None, exclude=True, repr=False)
 
     model_config = ConfigDict(from_attributes=True)
@@ -43,7 +43,22 @@ class TranscriptionRequestRead(BaseModel):
     @computed_field  # type: ignore[misc]
     @property
     def stored_filename(self) -> Optional[str]:
-        """Sourced from audio_file.blob.stored_filename instead of a denormalized column."""
-        if self.audio_file is None or self.audio_file.blob is None:
+        """Sourced from audio_file.filename instead of a denormalized column."""
+        if self.audio_file is None:
             return None
-        return self.audio_file.blob.stored_filename
+        return self.audio_file.filename
+
+
+class TranscriptionRequestStatusRead(BaseModel):
+    """Minimal status projection for the dashboard polling endpoint.
+
+    Deliberately excludes filename, result text and error message so each poll
+    transfers only what is needed to detect a change in the visible row set.
+    """
+
+    id: UUID4 = Field(..., description="ID of the transcription request.")
+    status: str = Field(
+        ..., description="Current status: pending, processing, completed, or failed."
+    )
+
+    model_config = ConfigDict(from_attributes=True)

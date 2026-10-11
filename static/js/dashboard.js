@@ -29,6 +29,14 @@ function authHeaders(extra = {}) {
   return token ? { ...extra, 'Authorization': `Bearer ${token}` } : extra;
 }
 
+function handleAuthFailure() {
+  // A stale/invalid token in localStorage poisons every API call (the
+  // backend validates the header before falling back to the session
+  // cookie). Clear it and let the user sign in again.
+  localStorage.removeItem('access_token');
+  window.location.href = '/login';
+}
+
 // ===== Utilities =====
 function formatFileSize(bytes) {
   return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
@@ -174,6 +182,10 @@ function uploadFile(file) {
 
   xhr.onload = () => {
     if (uploadZone) uploadZone.classList.remove('sp-upload-dragover');
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const response = JSON.parse(xhr.responseText);
       showResult(`File uploaded successfully: ${response.filename}`, 'success');
@@ -235,6 +247,10 @@ function loadFiles(search, page, size) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const data = JSON.parse(xhr.responseText);
       renderFileTable(data);
@@ -304,6 +320,10 @@ function submitTranscriptionRequest(fileId) {
       submitBtn.disabled = false;
       submitBtn.innerHTML = originalHtml;
     }
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       showToast('Transcription request submitted successfully!', 'success');
       loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
@@ -331,11 +351,28 @@ function submitTranscriptionRequest(fileId) {
 // ===== Request Table =====
 let requestState = { search: '', status: '', page: 1, size: 10 };
 
+// ETag from the last /requests/statuses response. When the server answers 304
+// this stays untouched, so the next tick reuses it. Reset whenever the visible
+// view changes so the next poll re-establishes a baseline.
+let lastStatusesEtag = null;
+
 function loadRequests(search, status, page, size) {
   search = search || '';
   status = status || '';
   page = page || requestState.page;
   size = size || requestState.size;
+
+  // A different filter/page is a different baseline; drop the cached ETag so
+  // the next poll establishes a fresh one instead of comparing across views.
+  if (
+    search !== requestState.search ||
+    status !== requestState.status ||
+    page !== requestState.page ||
+    size !== requestState.size
+  ) {
+    lastStatusesEtag = null;
+  }
+
   requestState.search = search;
   requestState.status = status;
   requestState.page = page;
@@ -356,6 +393,10 @@ function loadRequests(search, status, page, size) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const data = JSON.parse(xhr.responseText);
       renderRequestTable(data);
@@ -548,6 +589,10 @@ function openAudioModal(fileId) {
   xhr.responseType = 'blob';
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const blob = xhr.response;
       audioBlobUrl = URL.createObjectURL(blob);
@@ -662,6 +707,10 @@ function retryRequest(requestId) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       showToast('Retry submitted! A new request has been created.', 'success');
       loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
@@ -705,6 +754,10 @@ function viewTranscript(requestId) {
   }
 
   xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
     if (xhr.status >= 200 && xhr.status < 300) {
       const req = JSON.parse(xhr.responseText);
       currentTranscriptRequest = req;
@@ -772,7 +825,62 @@ function updatePolling() {
 
 function pollRequests() {
   if (document.hidden) return;
-  loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
+  pollStatuses();
+}
+
+// Cheap change-detector: asks only for id+status of the rows currently in view.
+// A 304 means nothing changed, so the expensive full load is skipped entirely.
+function pollStatuses() {
+  const params = new URLSearchParams();
+  if (requestState.search) params.set('search', requestState.search);
+  if (requestState.status) params.set('status', requestState.status);
+  params.set('page', requestState.page);
+  params.set('size', requestState.size);
+
+  const xhr = new XMLHttpRequest();
+  xhr.withCredentials = true;
+  xhr.open('GET', `${API_BASE}/requests/statuses?${params.toString()}`, true);
+  const headers = authHeaders();
+  if (headers['Authorization']) {
+    xhr.setRequestHeader('Authorization', headers['Authorization']);
+  }
+  if (lastStatusesEtag) {
+    xhr.setRequestHeader('If-None-Match', lastStatusesEtag);
+  }
+
+  xhr.onload = () => {
+    if (xhr.status === 401) {
+      handleAuthFailure();
+      return;
+    }
+    if (xhr.status === 304) {
+      return; // nothing changed — no work to do
+    }
+    if (xhr.status >= 200 && xhr.status < 300) {
+      const nextEtag = xhr.getResponseHeader('ETag');
+      if (nextEtag) {
+        // First poll of this view: adopt the ETag as the baseline without
+        // reloading, because the full load already rendered these rows.
+        if (lastStatusesEtag === null) {
+          lastStatusesEtag = nextEtag;
+          return;
+        }
+        if (nextEtag === lastStatusesEtag) {
+          return;
+        }
+        lastStatusesEtag = nextEtag;
+      }
+      // The visible row set or a visible status changed — do the full load.
+      loadRequests(requestState.search, requestState.status, requestState.page, requestState.size);
+    }
+  };
+
+  xhr.onerror = () => {
+    // Leave lastStatusesEtag untouched so the next tick re-sends it and can
+    // still short-circuit with a 304.
+  };
+
+  xhr.send();
 }
 
 // ===== Event Delegation =====

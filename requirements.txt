@@ -16,3 +16,7 @@ pytest-asyncio==0.23.6
 pydantic-settings==2.1.0
 passlib[bcrypt]==1.7.4
 python-jose[cryptography]==3.3.0
+obstore>=0.5,<2
+aiofiles>=23.2,<26
+redis>=8,<9
+pytest-cov>=5.0.0,<7

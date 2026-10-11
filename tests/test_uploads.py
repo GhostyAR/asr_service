@@ -85,7 +85,7 @@ async def test_upload_auth_required(client):
 
 
 @pytest.mark.asyncio
-async def test_upload_oversized_file(client):
+async def test_upload_oversized_file(client, fake_object_store):
     """Test uploading a file that exceeds the size limit."""
     # First, create a user and login to get a token
     # Register a user
@@ -211,7 +211,7 @@ async def test_upload_invalid_extension(client):
 
 
 @pytest.mark.asyncio
-async def test_upload_valid_file(client):
+async def test_upload_valid_file(client, fake_object_store):
     """Test uploading a valid audio file."""
     # First, create a user and login to get a token
     # Register a user
