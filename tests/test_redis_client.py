@@ -6,7 +6,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 import app.core.redis as redis_module
 from app.core.config import settings
 from app.core.breaker import BreakerState
-from app.core.redis import RedisUnavailable, execute_redis, get_breaker, init_redis
+from app.core.redis import RedisNotInitialized, RedisUnavailable, execute_redis, get_breaker, init_redis
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +33,15 @@ async def test_execute_redis_before_init_raises_redis_unavailable():
         return "ok"
 
     with pytest.raises(RedisUnavailable):
+        await execute_redis(op)
+
+
+@pytest.mark.asyncio
+async def test_execute_redis_uninitialized_raises_redis_not_initialized():
+    async def op(client):
+        return "ok"
+
+    with pytest.raises(RedisNotInitialized):
         await execute_redis(op)
 
 

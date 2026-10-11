@@ -26,6 +26,15 @@ class RedisUnavailable(Exception):
     """Raised when Redis is unreachable or the circuit breaker is open."""
 
 
+class RedisNotInitialized(RedisUnavailable):
+    """RedisUnavailable specifically because the client was never created.
+
+    Distinguished so the rate limiter can keep failing open in processes
+    that never ran the lifespan (tests, pre-lifespan window) instead of
+    engaging the M4 in-process fallback.
+    """
+
+
 # redis-py's AuthenticationError subclasses ConnectionError, so a bad password
 # also trips the breaker — acceptable here: a misconfigured Redis is unavailable.
 _CONNECTION_ERRORS = (redis.ConnectionError, redis.TimeoutError)
@@ -84,7 +93,7 @@ async def execute_redis(op: Callable[[redis.Redis], Awaitable[T]]) -> T:
     (e.g. WRONGTYPE) propagate unchanged and never trip the breaker.
     """
     if _client is None or _breaker is None:
-        raise RedisUnavailable("Redis client not initialized")
+        raise RedisNotInitialized("Redis client not initialized")
     breaker = get_breaker()
     if not breaker.allow():
         raise RedisUnavailable("Redis circuit breaker is open")
