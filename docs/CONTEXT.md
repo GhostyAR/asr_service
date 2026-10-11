@@ -142,7 +142,7 @@ Per-user records. `blob_checksum` (FK to `audio_blobs.sha256_checksum`). Physica
 Spec: `docs/superpowers/specs/2026-10-10-redis-rate-limit-cache-design.md` (approved 2026-10-10). This decision pulled rate limiting into scope; the out-of-scope list at the bottom of this file was updated accordingly. Milestones (spec §9): Redis M1 infra → M2 breaker → M3 rate limiter → M4 fallback limiter → M5 user cache → M6 docs/wrap-up, one branch each, merged to `dev` after review. Taskiq / task queue is explicitly deferred to a follow-up milestone.
 
 ### Infrastructure
-- Compose service `redis`: image `redis:8-alpine`, `container_name: asr_redis`, no persistence (`--save ""`, `--appendonly no`), `maxmemory 256mb`, `maxmemory-policy allkeys-lru`, `--requirepass ${REDIS_PASSWORD}`. Healthcheck: `redis-cli -a ... ping`. No host port published — compose network only; debug via `docker compose exec asr_redis redis-cli -a $REDIS_PASSWORD`.
+- Compose service `redis`: image `redis:8-alpine`, `container_name: asr_redis`, no persistence (`--save ""`, `--appendonly no`), `maxmemory 256mb`, `maxmemory-policy allkeys-lru`, `--requirepass ${REDIS_PASSWORD}`. Healthcheck: `redis-cli -a ... ping`. No host port published — compose network only; debug via `docker compose exec redis redis-cli -a $REDIS_PASSWORD`.
 - `app` `depends_on: redis: {condition: service_healthy}`; config via `REDIS_URL` / `REDIS_PASSWORD`.
 
 ### Modules
