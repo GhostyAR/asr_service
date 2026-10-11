@@ -59,6 +59,14 @@ def test_retry_after_rounds_up_and_clamps_to_one():
     assert result.retry_after(180.0) == 1  # clamped even after window end
 
 
+def test_result_headers_include_degraded_only_when_flagged():
+    plain = RateLimitResult(limit=5, remaining=0, reset_epoch=180)
+    assert "X-RateLimit-Degraded" not in plain.headers()
+
+    degraded = RateLimitResult(limit=5, remaining=0, reset_epoch=180, degraded=True)
+    assert degraded.headers()["X-RateLimit-Degraded"] == "true"
+
+
 class _FakeRedis:
     """Records eval() calls and returns a canned counter value."""
 

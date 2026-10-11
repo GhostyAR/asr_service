@@ -45,28 +45,42 @@ def window_key(tier: str, identity: str, start: int) -> str:
 
 @dataclass(frozen=True)
 class RateLimitResult:
-    """Outcome of one counted request in its fixed window."""
+    """Outcome of one counted request in its fixed window.
+
+    ``degraded`` marks results produced by the in-process fallback limiter
+    (Redis unavailable); ``headers()`` renders it as X-RateLimit-Degraded.
+    """
 
     limit: int
     remaining: int
     reset_epoch: int  # epoch seconds of the window's end
+    degraded: bool = False
 
     @classmethod
     def from_window(
-        cls, limit: int, count: int, window_start: int, window_seconds: int
+        cls,
+        limit: int,
+        count: int,
+        window_start: int,
+        window_seconds: int,
+        degraded: bool = False,
     ) -> "RateLimitResult":
         return cls(
             limit=limit,
             remaining=max(0, limit - count),
             reset_epoch=window_start + window_seconds,
+            degraded=degraded,
         )
 
     def headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "X-RateLimit-Limit": str(self.limit),
             "X-RateLimit-Remaining": str(self.remaining),
             "X-RateLimit-Reset": str(self.reset_epoch),
         }
+        if self.degraded:
+            headers["X-RateLimit-Degraded"] = "true"
+        return headers
 
     def retry_after(self, now: float) -> int:
         """Seconds until the window ends, rounded up, minimum 1."""
