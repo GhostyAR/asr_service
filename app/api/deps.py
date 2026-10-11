@@ -7,7 +7,7 @@ from jose import JWTError, jwt
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.core.redis import RedisUnavailable
+from app.core.redis import RedisNotInitialized, RedisUnavailable
 from app.core.security import decode_token
 from app.db.repositories.user_repo import UserRepository
 from app.db.session import get_async_db
@@ -16,6 +16,7 @@ from app.services.rate_limiter import (
     RateLimitExceeded,
     RateLimitResult,
     check_rate_limit,
+    fallback_check_rate_limit,
     limit_for,
 )
 
@@ -102,11 +103,18 @@ async def _enforce(
 ) -> Optional[RateLimitResult]:
     """Run the limiter for one request; map outcomes to HTTP behavior."""
     try:
-        rl_result = await check_rate_limit(tier, identity)
-    except RedisUnavailable:
-        # Fail open until M4's in-process fallback: Redis being down must
-        # not take the API down with it.
-        return None
+        try:
+            rl_result = await check_rate_limit(tier, identity)
+        except RedisNotInitialized:
+            # Redis was never configured in this process (pre-lifespan or
+            # test runs without the lifespan): no counters anywhere — fail
+            # open exactly as before M4.
+            return None
+        except RedisUnavailable:
+            # Degraded mode (M4): Redis is unreachable or the breaker is
+            # open. Count in-process so limits still apply; the fallback's
+            # results are flagged degraded.
+            rl_result = await fallback_check_rate_limit(tier, identity)
     except RateLimitExceeded as exceeded:
         headers = {
             **exceeded.result.headers(),

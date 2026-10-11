@@ -1,4 +1,4 @@
-"""Fixed-window rate limiter (Redis path; in-process fallback arrives in M4).
+"""Fixed-window rate limiter (Redis path + in-process fallback path).
 
 One Redis key per (tier, identity, window): ``rl:{tier}:{identity}:{start}``,
 incremented atomically by a small Lua script so INCR and the first-hit EXPIRE
@@ -13,6 +13,7 @@ app/api/deps.py fails open until M4).
 """
 import math
 import time
+from collections import OrderedDict
 from dataclasses import dataclass
 from typing import Callable
 
@@ -45,28 +46,42 @@ def window_key(tier: str, identity: str, start: int) -> str:
 
 @dataclass(frozen=True)
 class RateLimitResult:
-    """Outcome of one counted request in its fixed window."""
+    """Outcome of one counted request in its fixed window.
+
+    ``degraded`` marks results produced by the in-process fallback limiter
+    (Redis unavailable); ``headers()`` renders it as X-RateLimit-Degraded.
+    """
 
     limit: int
     remaining: int
     reset_epoch: int  # epoch seconds of the window's end
+    degraded: bool = False
 
     @classmethod
     def from_window(
-        cls, limit: int, count: int, window_start: int, window_seconds: int
+        cls,
+        limit: int,
+        count: int,
+        window_start: int,
+        window_seconds: int,
+        degraded: bool = False,
     ) -> "RateLimitResult":
         return cls(
             limit=limit,
             remaining=max(0, limit - count),
             reset_epoch=window_start + window_seconds,
+            degraded=degraded,
         )
 
     def headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "X-RateLimit-Limit": str(self.limit),
             "X-RateLimit-Remaining": str(self.remaining),
             "X-RateLimit-Reset": str(self.reset_epoch),
         }
+        if self.degraded:
+            headers["X-RateLimit-Degraded"] = "true"
+        return headers
 
     def retry_after(self, now: float) -> int:
         """Seconds until the window ends, rounded up, minimum 1."""
@@ -115,3 +130,75 @@ async def check_rate_limit(
     if count > limit:
         raise RateLimitExceeded(result)
     return result
+
+
+_FALLBACK_MAX_IDENTITIES = 10_000
+
+
+class InProcessRateLimiter:
+    """In-process fallback limiter used while Redis is unavailable (M4).
+
+    Same fixed windows, same tier limits, same RateLimitResult semantics as
+    the Redis path; every result is flagged degraded so responses carry
+    X-RateLimit-Degraded: true.
+
+    No lock, deliberately: the counter update below has no await point and
+    runs only on the event-loop thread (all rate-limited endpoints and
+    deps._enforce are async — sync endpoints would run on a threadpool and
+    are the tripwire to revisit if ever introduced), so it cannot
+    interleave.
+
+    Accepted caveats (spec §5): counters are lost on restart and not shared
+    if the app is ever scaled to multiple replicas; the structure is simply
+    left unused once Redis recovers — stale windows self-rotate on the
+    next use.
+    """
+
+    def __init__(
+        self,
+        clock: Callable[[], float] = time.time,
+        max_identities: int = _FALLBACK_MAX_IDENTITIES,
+    ):
+        self._clock = clock
+        self._max_identities = max_identities
+        self._windows: OrderedDict[str, dict[str, tuple[int, int]]] = OrderedDict()
+
+    def check(self, tier: str, identity: str) -> RateLimitResult:
+        """Count one request for (tier, identity); raise when over limit."""
+        limit = limit_for(tier)
+        window = settings.RATE_LIMIT_WINDOW_SECONDS
+        now = self._clock()
+        start = window_start(now, window)
+
+        tiers = self._windows.get(identity)
+        if tiers is None:
+            tiers = {}
+            self._windows[identity] = tiers
+        else:
+            self._windows.move_to_end(identity)
+
+        count_start, count = tiers.get(tier, (start, 0))
+        if count_start != start:
+            count_start, count = start, 0
+        count += 1
+        tiers[tier] = (count_start, count)
+
+        while len(self._windows) > self._max_identities:
+            self._windows.popitem(last=False)
+
+        result = RateLimitResult.from_window(limit, count, start, window, degraded=True)
+        if count > limit:
+            raise RateLimitExceeded(result)
+        return result
+
+
+_FALLBACK = InProcessRateLimiter()
+
+
+async def fallback_check_rate_limit(tier: str, identity: str) -> RateLimitResult:
+    """Count one request in-process; the degraded-mode path of _enforce.
+
+    Mirrors check_rate_limit()'s contract (same exceptions, same result
+    shape) so callers treat both paths identically.
+    """
+    return _FALLBACK.check(tier, identity)
