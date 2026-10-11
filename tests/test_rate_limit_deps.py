@@ -7,7 +7,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 
 from app.api import deps
-from app.core.redis import RedisUnavailable
+from app.core.redis import RedisNotInitialized, RedisUnavailable
 from app.services.rate_limiter import RateLimitExceeded, RateLimitResult
 
 
@@ -88,11 +88,58 @@ async def test_over_limit_raises_429_with_headers(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_redis_unavailable_fails_open_without_headers(monkeypatch):
+async def test_redis_unavailable_falls_back_and_flags_degraded(monkeypatch):
     async def fake_check(tier, identity):
         raise RedisUnavailable("breaker open")
 
+    async def fake_fallback(tier, identity):
+        return RateLimitResult(limit=5, remaining=3, reset_epoch=180, degraded=True)
+
     monkeypatch.setattr(deps, "check_rate_limit", fake_check)
+    monkeypatch.setattr(deps, "fallback_check_rate_limit", fake_fallback)
+    response = Response()
+    returned = await deps.rate_limit("auth")(request=make_request(), response=response)
+
+    assert returned is not None
+    assert returned.degraded is True
+    assert response.headers["x-ratelimit-degraded"] == "true"
+    assert response.headers["x-ratelimit-limit"] == "5"
+
+
+@pytest.mark.asyncio
+async def test_fallback_over_limit_raises_429_with_degraded_headers(monkeypatch):
+    """A degraded 429 keeps Retry-After AND the X-RateLimit-Degraded flag."""
+
+    async def fake_check(tier, identity):
+        raise RedisUnavailable("down")
+
+    async def fake_fallback(tier, identity):
+        raise RateLimitExceeded(
+            RateLimitResult(limit=5, remaining=0, reset_epoch=180, degraded=True)
+        )
+
+    monkeypatch.setattr(deps, "check_rate_limit", fake_check)
+    monkeypatch.setattr(deps, "fallback_check_rate_limit", fake_fallback)
+    with pytest.raises(HTTPException) as ei:
+        await deps.rate_limit("auth")(request=make_request(), response=Response())
+
+    assert ei.value.status_code == 429
+    assert ei.value.headers["X-RateLimit-Degraded"] == "true"
+    assert int(ei.value.headers["Retry-After"]) >= 1
+
+
+@pytest.mark.asyncio
+async def test_redis_not_initialized_still_fails_open(monkeypatch):
+    """Uninitialized Redis keeps the old fail-open: None, no headers."""
+
+    async def fake_check(tier, identity):
+        raise RedisNotInitialized("not initialized")
+
+    async def boom_fallback(tier, identity):  # pragma: no cover - must not run
+        raise AssertionError("fallback must not run when Redis was never initialized")
+
+    monkeypatch.setattr(deps, "check_rate_limit", fake_check)
+    monkeypatch.setattr(deps, "fallback_check_rate_limit", boom_fallback)
     response = Response()
     returned = await deps.rate_limit("auth")(request=make_request(), response=response)
 
