@@ -20,7 +20,7 @@ def test_window_start_rolls_over_on_boundary():
 
 
 def test_window_key_format():
-    assert window_key("auth", "1.2.3.4", 125.0, 60) == "rl:auth:1.2.3.4:120"
+    assert window_key("auth", "1.2.3.4", 120) == "rl:auth:1.2.3.4:120"
 
 
 def test_limit_for_reads_settings_and_rejects_unknown_tier():

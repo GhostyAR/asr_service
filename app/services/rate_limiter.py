@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.core.config import settings
-from app.core.redis import RedisUnavailable, execute_redis  # noqa: F401 — re-exported for monkeypatching
+from app.core.redis import RedisUnavailable, execute_redis
 
 _TIER_LIMIT_KEYS = {
     "auth": "RATE_LIMIT_AUTH_PER_MIN",
@@ -39,8 +39,8 @@ def window_start(now: float, window_seconds: int) -> int:
     return int(now) // window_seconds * window_seconds
 
 
-def window_key(tier: str, identity: str, now: float, window_seconds: int) -> str:
-    return f"rl:{tier}:{identity}:{window_start(now, window_seconds)}"
+def window_key(tier: str, identity: str, start: int) -> str:
+    return f"rl:{tier}:{identity}:{start}"
 
 
 @dataclass(frozen=True)
@@ -105,7 +105,7 @@ async def check_rate_limit(
     window = settings.RATE_LIMIT_WINDOW_SECONDS
     now = clock()
     start = window_start(now, window)
-    key = window_key(tier, identity, now, window)
+    key = window_key(tier, identity, start)
 
     async def op(client):
         return await client.eval(_LUA_INCREMENT, 1, key, window)
