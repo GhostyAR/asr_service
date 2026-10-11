@@ -89,7 +89,11 @@ async def read_current_user(
 
 @router.put(
     "/password",
-    responses={429: {"description": "Rate limit exceeded"}},
+    responses={
+        400: {"description": "Incorrect password"},
+        401: {"description": "Not authenticated"},
+        429: {"description": "Rate limit exceeded"},
+    },
     dependencies=[Depends(rate_limit("heavy"))],
 )
 async def change_password(

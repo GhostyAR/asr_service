@@ -2,10 +2,12 @@
 
 One key per user: ``user:{id}``, holding the ``UserRead`` JSON body with a
 TTL of ``USER_CACHE_TTL_SECONDS``. Best-effort throughout: any Redis failure
-(unreachable, breaker open, never initialized — RedisNotInitialized subclasses
-RedisUnavailable) degrades to a miss on reads and a silent skip on writes, so
-the caller falls back to Postgres. The helper can never make authentication
-fail; it can only make it faster.
+degrades to a miss on reads and a silent skip on writes, so the caller falls
+back to Postgres — connection-class failures arrive as RedisUnavailable
+(RedisNotInitialized, "never initialized", subclasses it), while command
+errors (e.g. WRONGTYPE) are re-raised unchanged by execute_redis and caught
+here as RedisError. The helper can never make authentication fail; it can
+only make it faster.
 
 Accepted caveat: a concurrent auth lookup that read the DB before a
 password-change commit can write the stale entry after that change's
@@ -14,10 +16,18 @@ single-node project; request/status data is deliberately not cached (spec §6).
 """
 from typing import Optional
 
+from redis.exceptions import RedisError
+
 from app.core.config import settings
 from app.core.redis import RedisUnavailable, execute_redis
 from app.db.models.user import User
 from app.schemas.user import UserRead
+
+# Anything Redis can raise is caught below: RedisUnavailable (breaker open,
+# connection-class failure, never initialized) or a command error the
+# cache must ride through. Silent on purpose — spec §5 bans per-request
+# logging, and with Redis down this fires on every authenticated request.
+_REDIS_FAILURES = (RedisUnavailable, RedisError)
 
 
 def user_cache_key(user_id: str) -> str:
@@ -34,7 +44,7 @@ async def get_cached_user(user_id: str) -> Optional[UserRead]:
 
     try:
         raw = await execute_redis(op)
-    except RedisUnavailable:
+    except _REDIS_FAILURES:
         return None
     if raw is None:
         return None
@@ -56,7 +66,7 @@ async def cache_user(user: User | UserRead) -> None:
 
     try:
         await execute_redis(op)
-    except RedisUnavailable:
+    except _REDIS_FAILURES:
         return  # degraded: skip the write; the next miss repopulates
 
 
@@ -69,5 +79,5 @@ async def invalidate_user(user_id: str) -> None:
 
     try:
         await execute_redis(op)
-    except RedisUnavailable:
+    except _REDIS_FAILURES:
         return

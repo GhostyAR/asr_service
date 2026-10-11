@@ -4,8 +4,6 @@ Covers the invalidation contract (cache busts on successful change, survives
 a failed one), the fresh-row rule (current_password is verified against a
 DB fetch the route makes itself), and the heavy-tier wiring.
 """
-import time
-
 import pytest
 import pytest_asyncio
 
@@ -168,7 +166,9 @@ async def test_heavy_tier_trips_at_11th_change(client, test_user):
 
 
 @pytest.mark.asyncio
-async def test_openapi_documents_429(client):
+async def test_openapi_documents_error_statuses(client):
     schema = (await client.get("/openapi.json")).json()
     op = schema["paths"]["/api/v1/auth/password"]["put"]
-    assert "429" in op["responses"]
+    # 422 is auto-documented from the body model; 400/401/429 are declared.
+    for status_code in ("400", "401", "422", "429"):
+        assert status_code in op["responses"]

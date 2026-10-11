@@ -10,6 +10,7 @@ import datetime
 import uuid
 
 import pytest
+from redis.exceptions import RedisError
 
 import app.services.cache as cache_module
 from app.core.config import settings
@@ -58,6 +59,22 @@ def broken_redis(monkeypatch):
 
     async def failing_execute(op):
         raise RedisUnavailable("Redis circuit breaker is open")
+
+    monkeypatch.setattr(cache_module, "execute_redis", failing_execute)
+
+
+@pytest.fixture
+def command_error_redis(monkeypatch):
+    """Patch cache.execute_redis to raise a command error (e.g. WRONGTYPE).
+
+    execute_redis deliberately re-raises command errors unchanged (they never
+    trip the breaker), so the cache helper must degrade on them itself.
+    """
+
+    async def failing_execute(op):
+        raise RedisError(
+            "WRONGTYPE Operation against a key holding the wrong kind of value"
+        )
 
     monkeypatch.setattr(cache_module, "execute_redis", failing_execute)
 
@@ -147,4 +164,19 @@ async def test_cache_user_degraded_skips_write(broken_redis):
 
 @pytest.mark.asyncio
 async def test_invalidate_user_degraded_skips(broken_redis):
+    await invalidate_user("u1")  # must not raise
+
+
+@pytest.mark.asyncio
+async def test_command_error_degrades_to_miss(command_error_redis):
+    assert await get_cached_user("u1") is None
+
+
+@pytest.mark.asyncio
+async def test_command_error_skips_write(command_error_redis):
+    await cache_user(make_user_read())  # must not raise
+
+
+@pytest.mark.asyncio
+async def test_command_error_skips_invalidate(command_error_redis):
     await invalidate_user("u1")  # must not raise
