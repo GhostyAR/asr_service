@@ -7,12 +7,18 @@ from app.core.config import settings
 from app.db.repositories.user_repo import UserRepository
 from app.db.session import get_async_db
 from app.schemas.user import UserCreate, UserRead, Token
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, rate_limit
 
 router = APIRouter()
 
 
-@router.post("/register", response_model=UserRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=UserRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("auth"))],
+)
 async def register(
     user_in: UserCreate,
     db: AsyncSession = Depends(get_async_db),
@@ -32,7 +38,12 @@ async def register(
     return user
 
 
-@router.post("/login", response_model=Token)
+@router.post(
+    "/login",
+    response_model=Token,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("auth"))],
+)
 async def login(
     response: Response,
     form_data: OAuth2PasswordRequestForm = Depends(),
@@ -60,7 +71,12 @@ async def login(
     return {"access_token": access_token, "token_type": "bearer"}
 
 
-@router.get("/me", response_model=UserRead)
+@router.get(
+    "/me",
+    response_model=UserRead,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def read_current_user(
     current_user: UserRead = Depends(get_current_user),
 ):

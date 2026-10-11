@@ -5,12 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from typing import List, Optional, Tuple
 from pydantic import BaseModel
 
-from app.api.deps import get_async_db, get_current_user
+from app.api.deps import get_async_db, get_current_user, rate_limit
 from app.core.config import settings
 from app.db.repositories.transcription_request_repo import TranscriptionRequestRepository
 from app.db.repositories.audio_file_repo import AudioFileRepository
 from app.schemas.transcription_request import TranscriptionRequestCreate, TranscriptionRequestRead, TranscriptionRequestStatusRead
 from app.services.request_service import submit_transcription_request
+from app.services.rate_limiter import RateLimitResult
 from app.schemas.user import UserRead
 
 router = APIRouter()
@@ -25,7 +26,13 @@ class PaginatedTranscriptionRequests(BaseModel):
     pages: int
 
 
-@router.post("/", response_model=TranscriptionRequestRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/",
+    response_model=TranscriptionRequestRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def submit_transcription_request_endpoint(
     background_tasks: BackgroundTasks,
     audio_file_id: str = Body(..., embed=True),  # Comes from JSON body
@@ -70,9 +77,11 @@ def _compute_etag(pairs: List[Tuple[str, str]]) -> str:
     return f'"{digest.hexdigest()}"'
 
 
-@router.get("/statuses", response_model=List[TranscriptionRequestStatusRead])
+@router.get("/statuses", response_model=List[TranscriptionRequestStatusRead],
+            responses={429: {"description": "Rate limit exceeded"}})
 async def list_transcription_request_statuses(
     request: Request,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     search: Optional[str] = Query(None, description="Search by stored filename"),
     status: Optional[str] = Query(None, description="Filter by status"),
     page: int = Query(1, ge=1, description="Page number"),
@@ -104,6 +113,8 @@ async def list_transcription_request_statuses(
     )
     etag = _compute_etag(pairs)
     response_headers = {"ETag": etag, "Cache-Control": "no-store"}
+    if rl is not None:
+        response_headers.update(rl.headers())
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=response_headers)
     payload = [
@@ -113,7 +124,12 @@ async def list_transcription_request_statuses(
     return JSONResponse(content=payload, headers=response_headers)
 
 
-@router.get("/{request_id}", response_model=TranscriptionRequestRead)
+@router.get(
+    "/{request_id}",
+    response_model=TranscriptionRequestRead,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def get_transcription_request(
     request_id: str,
     db: AsyncSession = Depends(get_async_db),
@@ -132,7 +148,12 @@ async def get_transcription_request(
     return request
 
 
-@router.get("/", response_model=PaginatedTranscriptionRequests)
+@router.get(
+    "/",
+    response_model=PaginatedTranscriptionRequests,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("read"))],
+)
 async def list_transcription_requests(
     search: Optional[str] = Query(None, description="Search by stored filename"),
     status: Optional[str] = Query(None, description="Filter by status (e.g. failed, completed, pending, processing)"),
@@ -170,7 +191,13 @@ async def list_transcription_requests(
     }
 
 
-@router.post("/{request_id}/retry", response_model=TranscriptionRequestRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{request_id}/retry",
+    response_model=TranscriptionRequestRead,
+    status_code=status.HTTP_201_CREATED,
+    responses={429: {"description": "Rate limit exceeded"}},
+    dependencies=[Depends(rate_limit("heavy"))],
+)
 async def retry_transcription_request(
     request_id: str,
     background_tasks: BackgroundTasks,
@@ -220,9 +247,11 @@ async def retry_transcription_request(
     return new_request
 
 
-@router.get("/{request_id}/download")
+@router.get("/{request_id}/download",
+            responses={429: {"description": "Rate limit exceeded"}})
 async def download_transcription(
     request_id: str,
+    rl: Optional[RateLimitResult] = Depends(rate_limit("read")),
     db: AsyncSession = Depends(get_async_db),
     current_user: UserRead = Depends(get_current_user),
 ):
@@ -243,8 +272,11 @@ async def download_transcription(
             detail="No transcription result available for download"
         )
     filename = f"transcription-{str(request_id)[:8]}.txt"
+    response_headers = {"Content-Disposition": f"attachment; filename={filename}"}
+    if rl is not None:
+        response_headers.update(rl.headers())
     return Response(
         content=request.result_text,
         media_type="text/plain",
-        headers={"Content-Disposition": f"attachment; filename={filename}"}
+        headers=response_headers
     )
